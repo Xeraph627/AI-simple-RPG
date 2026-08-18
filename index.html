@@ -31,6 +31,8 @@
             margin-bottom: 20px;
             backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.1);
+            flex-wrap: wrap;
+            gap: 12px;
         }
         
         .player-info {
@@ -78,6 +80,72 @@
             font-size: 16px;
             font-weight: bold;
             color: #f1c40f;
+        }
+        
+        /* 顶部操作按钮（存档管理） */
+        .top-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .top-action-btn {
+            padding: 8px 14px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 8px;
+            color: #b0b7d0;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        .top-action-btn:hover {
+            border-color: #f1c40f;
+            color: #f1c40f;
+            transform: translateY(-1px);
+        }
+        
+        /* 二级菜单（物品栏/制作工坊/任务） */
+        .sub-nav {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        
+        .sub-nav-btn {
+            padding: 10px 22px;
+            background: rgba(42, 47, 68, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: #b0b7d0;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .sub-nav-btn:hover {
+            border-color: #6a72a0;
+            color: #fff;
+        }
+        
+        .sub-nav-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .sub-panel {
+            display: none;
+        }
+        
+        .sub-panel.active {
+            display: block;
         }
         
         /* 主内容区域 */
@@ -983,7 +1051,15 @@
                     <span class="stat-value" id="playerDefense">5</span>
                 </div>
             </div>
+            <div class="top-actions">
+                <button class="top-action-btn" onclick="saveGame()" title="保存到浏览器本地存储">💾 保存</button>
+                <button class="top-action-btn" onclick="loadGame()" title="从浏览器本地存储读取">📂 读取</button>
+                <button class="top-action-btn" onclick="exportSaveFile()" title="导出存档到本地 JSON 文件">⬇️ 导出文件</button>
+                <button class="top-action-btn" onclick="importSaveFile()" title="从本地 JSON 文件导入存档">⬆️ 导入文件</button>
+            </div>
         </div>
+        <!-- 本地存档文件选择器（隐藏） -->
+        <input type="file" id="saveFileInput" accept=".json,application/json" style="display: none;" onchange="handleSaveFileSelected(event)" />
         
         <!-- 主内容区域 -->
         <div class="main-content">
@@ -1052,16 +1128,6 @@
                         <span>🛡️ 装备栏</span>
                     </div>
                     <div id="equipmentList"></div>
-                </div>
-            </div>
-            
-            <!-- 任务日志面板 -->
-            <div class="character-panel">
-                <div class="panel-title">
-                    <span>📜 任务日志</span>
-                </div>
-                <div id="questList">
-                    <div class="quest-empty">加载中...</div>
                 </div>
             </div>
             
@@ -1138,22 +1204,45 @@
             </div>
         </div>
         
+        <!-- 二级菜单（物品栏/制作工坊/任务） -->
+        <div class="sub-nav">
+            <button class="sub-nav-btn active" data-tab="inventory" onclick="switchSubTab('inventory')">🎒 物品栏</button>
+            <button class="sub-nav-btn" data-tab="craft" onclick="switchSubTab('craft')">⚒️ 制作工坊</button>
+            <button class="sub-nav-btn" data-tab="quests" onclick="switchSubTab('quests')">📜 任务</button>
+        </div>
+        
         <!-- 物品栏 -->
-        <div class="inventory-panel">
-            <div class="inventory-title">
-                <span>🎒 物品栏</span>
-                <span id="inventoryCount">0 / 12</span>
+        <div class="sub-panel active" id="panel-inventory">
+            <div class="inventory-panel">
+                <div class="inventory-title">
+                    <span>🎒 物品栏</span>
+                    <span id="inventoryCount">0 / 12</span>
+                </div>
+                <div class="inventory-grid" id="inventoryGrid"></div>
             </div>
-            <div class="inventory-grid" id="inventoryGrid"></div>
         </div>
         
         <!-- 制作工坊 -->
-        <div class="craft-panel">
-            <div class="inventory-title">
-                <span>⚒️ 制作工坊</span>
-                <span style="font-size: 12px; color: #8a93b4;">消耗星尘与金币制作装备</span>
+        <div class="sub-panel" id="panel-craft">
+            <div class="craft-panel">
+                <div class="inventory-title">
+                    <span>⚒️ 制作工坊</span>
+                    <span style="font-size: 12px; color: #8a93b4;">消耗星尘与金币制作装备</span>
+                </div>
+                <div class="craft-grid" id="craftGrid"></div>
             </div>
-            <div class="craft-grid" id="craftGrid"></div>
+        </div>
+        
+        <!-- 任务日志 -->
+        <div class="sub-panel" id="panel-quests">
+            <div class="inventory-panel">
+                <div class="inventory-title">
+                    <span>📜 任务日志</span>
+                </div>
+                <div id="questList">
+                    <div class="quest-empty">加载中...</div>
+                </div>
+            </div>
         </div>
     </div>
     
@@ -2085,6 +2174,75 @@
         setInterval(() => {
             saveGame();
         }, 30000);
+        
+        // ==================== 二级菜单 ====================
+        
+        // 切换子菜单（物品栏/制作工坊/任务）
+        function switchSubTab(tab) {
+            document.querySelectorAll('.sub-nav-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === tab);
+            });
+            document.querySelectorAll('.sub-panel').forEach(panel => {
+                panel.classList.toggle('active', panel.id === `panel-${tab}`);
+            });
+        }
+        
+        // ==================== 本地文件存档 ====================
+        
+        // 导出存档到本地 JSON 文件
+        function exportSaveFile() {
+            const saveData = game.saveGame();
+            const json = JSON.stringify(saveData, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const filename = `幻想世界存档_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showNotification(`存档已导出：${filename}`, 'info');
+        }
+        
+        // 打开文件选择器导入存档
+        function importSaveFile() {
+            document.getElementById('saveFileInput').click();
+        }
+        
+        // 处理选中的存档文件
+        function handleSaveFileSelected(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (data && data.player && game.loadGame(data)) {
+                        initUI();
+                        showNotification('存档已从本地文件加载', 'win');
+                    } else {
+                        showNotification('存档数据无效', 'lose');
+                    }
+                } catch (err) {
+                    showNotification('存档文件解析失败', 'lose');
+                }
+            };
+            reader.onerror = () => {
+                showNotification('读取文件失败', 'lose');
+            };
+            reader.readAsText(file);
+            
+            // 允许重复选择同一文件
+            event.target.value = '';
+        }
     </script>
 </body>
 </html>

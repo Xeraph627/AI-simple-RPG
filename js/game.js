@@ -36,10 +36,18 @@ class Player {
             luck: 2          // 幸运（影响暴击和掉落）
         };
         
+        // 装备栏（武器/护甲/饰品）
+        this.equipment = {
+            weapon: null,
+            armor: null,
+            accessory: null
+        };
+        
         // 战斗属性（计算得出）
         this.stats = {
             attack: 0,
             magicAttack: 0,
+            defense: 0,
             hitRate: 0,
             dodgeRate: 0,
             critRate: 0,
@@ -49,14 +57,74 @@ class Player {
         this.calculateStats();
     }
     
+    /** 汇总所有已装备物品的属性加成 */
+    getEquipmentBonuses() {
+        const bonuses = { attack: 0, magicAttack: 0, defense: 0, maxHealth: 0, hitRate: 0, dodgeRate: 0, critRate: 0, critDamage: 0 };
+        for (const slot of Object.keys(this.equipment)) {
+            const item = this.equipment[slot];
+            if (!item) continue;
+            for (const [key, value] of Object.entries(item.stats || {})) {
+                bonuses[key] = (bonuses[key] || 0) + value;
+            }
+        }
+        return bonuses;
+    }
+    
     calculateStats() {
-        // 计算战斗属性
-        this.stats.attack = this.attributes.strength * 2 + this.level;
-        this.stats.magicAttack = this.attributes.intelligence * 2 + this.level;
-        this.stats.hitRate = 80 + this.attributes.agility * 2; // 基础80%命中率
-        this.stats.dodgeRate = this.attributes.agility * 1.5; // 敏捷影响闪避
-        this.stats.critRate = this.attributes.luck * 2 + 5; // 基础5%暴击率
-        this.stats.critDamage = 150 + this.attributes.luck * 5; // 150%暴击伤害
+        const eq = this.getEquipmentBonuses();
+        // 计算战斗属性（含装备加成）
+        this.stats.attack = this.attributes.strength * 2 + this.level + (eq.attack || 0);
+        this.stats.magicAttack = this.attributes.intelligence * 2 + this.level + (eq.magicAttack || 0);
+        this.stats.defense = this.attributes.defense + (eq.defense || 0);
+        this.stats.hitRate = 80 + this.attributes.agility * 2 + (eq.hitRate || 0); // 基础80%命中率
+        this.stats.dodgeRate = this.attributes.agility * 1.5 + (eq.dodgeRate || 0); // 敏捷影响闪避
+        this.stats.critRate = this.attributes.luck * 2 + 5 + (eq.critRate || 0); // 基础5%暴击率
+        this.stats.critDamage = 150 + this.attributes.luck * 5 + (eq.critDamage || 0); // 150%暴击伤害
+    }
+    
+    /**
+     * 装备物品（返回被替换下来的旧装备，若槽位原本为空返回 null）
+     * @param {Item} item 装备类物品实例
+     * @returns {Item|null}
+     */
+    equip(item) {
+        const slot = item.getEquipSlot();
+        if (!slot) return null;
+        
+        const old = this.equipment[slot] || null;
+        this.equipment[slot] = item;
+        
+        // 生命值加成调整（新装备加成 - 旧装备加成）
+        const hpBonus = (item.stats.maxHealth || 0) - (old ? (old.stats.maxHealth || 0) : 0);
+        if (hpBonus) {
+            this.maxHealth = Math.max(1, this.maxHealth + hpBonus);
+            this.health = Math.min(this.maxHealth, this.health + Math.max(0, hpBonus));
+        }
+        
+        this.calculateStats();
+        return old;
+    }
+    
+    /**
+     * 卸下装备（返回卸下的物品，槽位为空返回 null）
+     * @param {string} slot weapon | armor | accessory
+     * @returns {Item|null}
+     */
+    unequip(slot) {
+        const item = this.equipment[slot];
+        if (!item) return null;
+        
+        this.equipment[slot] = null;
+        
+        // 生命值加成移除
+        const hpBonus = item.stats.maxHealth || 0;
+        if (hpBonus) {
+            this.maxHealth = Math.max(1, this.maxHealth - hpBonus);
+            this.health = Math.min(this.health, this.maxHealth);
+        }
+        
+        this.calculateStats();
+        return item;
     }
     
     gainExp(amount) {
@@ -98,7 +166,7 @@ class Player {
     }
     
     takeDamage(amount) {
-        const actualDamage = Math.max(1, amount - this.attributes.defense);
+        const actualDamage = Math.max(1, amount - this.stats.defense);
         this.health = Math.max(0, this.health - actualDamage);
         return actualDamage;
     }
@@ -124,6 +192,7 @@ class Player {
 const ITEM_TYPES = {
     WEAPON: 'weapon',
     ARMOR: 'armor',
+    ACCESSORY: 'accessory',
     CONSUMABLE: 'consumable',
     MATERIAL: 'material',
     QUEST: 'quest'
@@ -137,9 +206,18 @@ const ITEM_RARITIES = {
     LEGENDARY: 'legendary'
 };
 
+// 各稀有度对应的最大强化等级
+const ENHANCE_LIMITS = {
+    [ITEM_RARITIES.COMMON]: 5,
+    [ITEM_RARITIES.UNCOMMON]: 8,
+    [ITEM_RARITIES.RARE]: 10,
+    [ITEM_RARITIES.EPIC]: 12,
+    [ITEM_RARITIES.LEGENDARY]: 15
+};
+
 class Item {
     constructor(id, name, type, icon, description = "", rarity = ITEM_RARITIES.COMMON, 
-                effects = {}, value = 0, maxStack = 99) {
+                effects = {}, value = 0, maxStack = 99, stats = {}, enhancePerLevel = {}) {
         this.id = id;
         this.name = name;
         this.type = type;
@@ -149,6 +227,10 @@ class Item {
         this.effects = effects; // 使用效果
         this.value = value; // 价值/效果值
         this.maxStack = maxStack; // 最大叠加数
+        this.stats = stats; // 装备属性加成 { attack, defense, maxHealth, ... }
+        this.enhanceLevel = 0; // 强化等级
+        this.maxEnhanceLevel = ENHANCE_LIMITS[rarity] || 10; // 最大强化等级
+        this.enhancePerLevel = enhancePerLevel; // 每级强化增加的属性
     }
     
     use(player, target = null) {
@@ -160,6 +242,54 @@ class Item {
             }
         }
         return { success: false, message: "无法使用此物品" };
+    }
+    
+    /** 克隆一份独立实例（避免污染预设/跨存档共享） */
+    clone() {
+        const copy = new Item(
+            this.id, this.name, this.type, this.icon, this.description, this.rarity,
+            { ...this.effects }, this.value, this.maxStack,
+            { ...this.stats }, { ...this.enhancePerLevel }
+        );
+        copy.enhanceLevel = this.enhanceLevel;
+        copy.maxEnhanceLevel = this.maxEnhanceLevel;
+        return copy;
+    }
+    
+    /** 是否可装备，返回装备槽位（weapon/armor/accessory）或 null */
+    getEquipSlot() {
+        if (this.type === ITEM_TYPES.WEAPON) return 'weapon';
+        if (this.type === ITEM_TYPES.ARMOR) return 'armor';
+        if (this.type === ITEM_TYPES.ACCESSORY) return 'accessory';
+        return null;
+    }
+    
+    /** 是否可强化（装备类且未达上限） */
+    canEnhance() {
+        return this.getEquipSlot() !== null && this.enhanceLevel < this.maxEnhanceLevel;
+    }
+    
+    /** 当前强化成功率（百分比） */
+    getEnhanceRate() {
+        return Math.max(30, 90 - this.enhanceLevel * 5);
+    }
+    
+    /** 本次强化消耗：{ stardust, gold } */
+    getEnhanceCost() {
+        return {
+            stardust: this.enhanceLevel + 1,
+            gold: (this.enhanceLevel + 1) * 20
+        };
+    }
+    
+    /** 应用一次强化（等级+1，属性提升） */
+    applyEnhance() {
+        if (!this.canEnhance()) return false;
+        this.enhanceLevel++;
+        for (const [key, value] of Object.entries(this.enhancePerLevel)) {
+            this.stats[key] = (this.stats[key] || 0) + value;
+        }
+        return true;
     }
     
     getRarityColor() {
@@ -174,28 +304,40 @@ class Item {
     }
 }
 
-// 预设物品
+// 预设物品（装备类物品 maxStack=1，带属性加成 stats 与每级强化加成 enhancePerLevel）
 const ITEMS = {
     // 武器
-    iron_sword: new Item('iron_sword', '铁剑', ITEM_TYPES.WEAPON, '⚔️', '普通的铁制长剑', ITEM_RARITIES.COMMON, {}, 5),
-    steel_sword: new Item('steel_sword', '钢剑', ITEM_TYPES.WEAPON, '🗡️', '锋利的钢制长剑', ITEM_RARITIES.UNCOMMON, {}, 12),
-    magic_staff: new Item('magic_staff', '魔法法杖', ITEM_TYPES.WEAPON, '🪄', '散发魔法能量的法杖', ITEM_RARITIES.RARE, {}, 20),
-    dragon_slayer: new Item('dragon_slayer', '屠龙圣剑', ITEM_TYPES.WEAPON, '⚔️', '传说中斩杀恶龙的神圣之剑', ITEM_RARITIES.LEGENDARY, {}, 100),
+    iron_sword: new Item('iron_sword', '铁剑', ITEM_TYPES.WEAPON, '⚔️', '普通的铁制长剑', ITEM_RARITIES.COMMON, {}, 5, 1, { attack: 5 }, { attack: 2 }),
+    steel_sword: new Item('steel_sword', '钢剑', ITEM_TYPES.WEAPON, '🗡️', '锋利的钢制长剑', ITEM_RARITIES.UNCOMMON, {}, 12, 1, { attack: 10 }, { attack: 2 }),
+    magic_staff: new Item('magic_staff', '魔法法杖', ITEM_TYPES.WEAPON, '🪄', '散发魔法能量的法杖', ITEM_RARITIES.RARE, {}, 20, 1, { attack: 8, magicAttack: 12 }, { attack: 1, magicAttack: 2 }),
+    dragon_slayer: new Item('dragon_slayer', '屠龙圣剑', ITEM_TYPES.WEAPON, '⚔️', '传说中斩杀恶龙的神圣之剑', ITEM_RARITIES.LEGENDARY, {}, 100, 1, { attack: 25, critRate: 10 }, { attack: 3 }),
     
     // 防具
-    wooden_shield: new Item('wooden_shield', '木盾', ITEM_TYPES.ARMOR, '🛡️', '坚固的木制盾牌', ITEM_RARITIES.COMMON, {}, 3),
-    leather_armor: new Item('leather_armor', '皮甲', ITEM_TYPES.ARMOR, '👕', '轻便的皮甲', ITEM_RARITIES.COMMON, {}, 5),
+    wooden_shield: new Item('wooden_shield', '木盾', ITEM_TYPES.ARMOR, '🛡️', '坚固的木制盾牌', ITEM_RARITIES.COMMON, {}, 3, 1, { defense: 3 }, { defense: 2 }),
+    leather_armor: new Item('leather_armor', '皮甲', ITEM_TYPES.ARMOR, '👕', '轻便的皮甲', ITEM_RARITIES.COMMON, {}, 5, 1, { defense: 5, maxHealth: 10 }, { defense: 2 }),
+    
+    // 饰品
+    luck_amulet: new Item('luck_amulet', '幸运护符', ITEM_TYPES.ACCESSORY, '🍀', '提升暴击与闪避的护符', ITEM_RARITIES.RARE, {}, 15, 1, { critRate: 5, dodgeRate: 3 }, { critRate: 2, dodgeRate: 1 }),
     
     // 消耗品
     health_potion: new Item('health_potion', '生命药水', ITEM_TYPES.CONSUMABLE, '💊', '回复生命值的药水', ITEM_RARITIES.UNCOMMON, { heal: true }, 25, 99),
     greater_health_potion: new Item('greater_health_potion', '高级生命药水', ITEM_TYPES.CONSUMABLE, '🧪', '回复大量生命值', ITEM_RARITIES.RARE, { heal: true }, 50, 99),
     
     // 材料
-    stardust: new Item('stardust', '星尘', ITEM_TYPES.MATERIAL, '⭐', '稀有的星尘，用于合成', ITEM_RARITIES.RARE, {}, 1, 99),
+    stardust: new Item('stardust', '星尘', ITEM_TYPES.MATERIAL, '⭐', '稀有的星尘，用于制作装备与强化', ITEM_RARITIES.RARE, {}, 1, 99),
     dark_essence: new Item('dark_essence', '黑暗精华', ITEM_TYPES.MATERIAL, '⚫', '黑暗力量的结晶', ITEM_RARITIES.EPIC, {}, 1, 99),
     
     // 任务物品
     ancient_map: new Item('ancient_map', '古代地图', ITEM_TYPES.QUEST, '🗺️', '指向神器的古代地图', ITEM_RARITIES.LEGENDARY, {}, 1, 1)
+};
+
+// ==================== 制作配方（星尘为核心材料） ====================
+const RECIPES = {
+    steel_sword: { id: 'steel_sword', name: '钢剑', icon: '🗡️', description: '锋利的钢制长剑（攻击+10）', resultItemId: 'steel_sword', materials: { stardust: 3 }, goldCost: 30 },
+    leather_armor: { id: 'leather_armor', name: '皮甲', icon: '👕', description: '轻便的皮甲（防御+5，生命+10）', resultItemId: 'leather_armor', materials: { stardust: 2 }, goldCost: 20 },
+    luck_amulet: { id: 'luck_amulet', name: '幸运护符', icon: '🍀', description: '提升暴击与闪避的护符', resultItemId: 'luck_amulet', materials: { stardust: 3 }, goldCost: 25 },
+    magic_staff: { id: 'magic_staff', name: '魔法法杖', icon: '🪄', description: '散发魔法能量的法杖', resultItemId: 'magic_staff', materials: { stardust: 5, dark_essence: 1 }, goldCost: 80 },
+    dragon_slayer: { id: 'dragon_slayer', name: '屠龙圣剑', icon: '⚔️', description: '传说中斩杀恶龙的神圣之剑', resultItemId: 'dragon_slayer', materials: { stardust: 10, dark_essence: 5 }, goldCost: 300 }
 };
 
 // ==================== 物品栏系统 ====================
@@ -209,28 +351,68 @@ class Inventory {
         }
     }
     
-    addItem(itemId, count = 1) {
-        const item = ITEMS[itemId];
-        if (!item) return false;
+    /**
+     * 添加物品（存入独立克隆实例，避免污染预设；支持传入实例保留强化等级）
+     * @param {string} itemId 物品id
+     * @param {number} count 数量
+     * @param {Item|null} instance 可选，指定物品实例（如卸下的装备）
+     */
+    addItem(itemId, count = 1, instance = null) {
+        const template = ITEMS[itemId];
+        if (!template) return false;
         
-        // 检查是否可以叠加
-        for (let i = 0; i < this.slots.length; i++) {
-            if (this.slots[i] && this.slots[i].item.id === itemId && 
-                this.slots[i].count < item.maxStack) {
-                this.slots[i].count += count;
-                return true;
+        const targetLevel = instance ? instance.enhanceLevel : 0;
+        let remaining = count;
+        
+        // 先尝试叠加到已有槽位（同 id、同强化等级）
+        for (let i = 0; i < this.slots.length && remaining > 0; i++) {
+            const slot = this.slots[i];
+            if (slot && slot.item.id === itemId && slot.item.enhanceLevel === targetLevel && slot.count < slot.item.maxStack) {
+                const add = Math.min(remaining, slot.item.maxStack - slot.count);
+                slot.count += add;
+                remaining -= add;
             }
         }
         
-        // 寻找空位
-        for (let i = 0; i < this.slots.length; i++) {
+        // 再放入空槽位（放入独立实例）
+        for (let i = 0; i < this.slots.length && remaining > 0; i++) {
             if (!this.slots[i]) {
-                this.slots[i] = { item, count: Math.min(count, item.maxStack) };
-                return true;
+                const item = instance ? instance : template.clone();
+                const put = Math.min(remaining, item.maxStack);
+                this.slots[i] = { item, count: put };
+                remaining -= put;
             }
         }
         
-        return false; // 物品栏满了
+        return remaining === 0;
+    }
+    
+    /** 按物品id扣除指定数量（跨槽位），全部扣除成功返回 true */
+    removeItems(itemId, count = 1) {
+        let remaining = count;
+        for (let i = 0; i < this.slots.length && remaining > 0; i++) {
+            const slot = this.slots[i];
+            if (slot && slot.item.id === itemId) {
+                if (slot.count <= remaining) {
+                    remaining -= slot.count;
+                    this.slots[i] = null;
+                } else {
+                    slot.count -= remaining;
+                    remaining = 0;
+                }
+            }
+        }
+        return remaining === 0;
+    }
+    
+    /** 是否有空间放入指定物品（可叠加槽位或空槽位） */
+    hasSpaceFor(itemId) {
+        const template = ITEMS[itemId];
+        if (!template) return false;
+        for (const slot of this.slots) {
+            if (slot && slot.item.id === itemId && slot.count < slot.item.maxStack) return true;
+        }
+        return this.slots.some(slot => slot === null);
     }
     
     removeItem(slotIndex, count = 1) {
@@ -595,6 +777,135 @@ class GameState {
         }
     }
     
+    // ==================== 装备系统 ====================
+    
+    /** 装备库存槽位中的物品（自动替换旧装备并放回背包） */
+    equipItem(slotIndex) {
+        const slot = this.inventory.slots[slotIndex];
+        if (!slot || !slot.item) return { success: false, message: '无效的物品' };
+        
+        const item = slot.item;
+        const equipSlot = item.getEquipSlot();
+        if (!equipSlot) return { success: false, message: '该物品无法装备' };
+        
+        const old = this.player.equip(item);
+        
+        // 从库存移除该物品（装备为单件，直接清空槽位）
+        this.inventory.slots[slotIndex] = null;
+        
+        // 旧装备放回背包（保留实例与强化等级）
+        if (old) {
+            if (!this.inventory.addItem(old.id, 1, old)) {
+                // 背包满，回滚
+                this.player.unequip(equipSlot);
+                this.inventory.slots[slotIndex] = { item, count: 1 };
+                this.player.equip(old);
+                return { success: false, message: '物品栏已满，无法更换装备' };
+            }
+        }
+        
+        return { success: true, message: `已装备 ${item.name}${item.enhanceLevel ? ` +${item.enhanceLevel}` : ''}` };
+    }
+    
+    /** 卸下指定槽位的装备（放回背包） */
+    unequipItem(equipSlot) {
+        const item = this.player.unequip(equipSlot);
+        if (!item) return { success: false, message: '该槽位没有装备' };
+        
+        if (!this.inventory.addItem(item.id, 1, item)) {
+            // 背包满，装回
+            this.player.equip(item);
+            return { success: false, message: '物品栏已满，无法卸下' };
+        }
+        
+        return { success: true, message: `已卸下 ${item.name}` };
+    }
+    
+    // ==================== 强化系统 ====================
+    
+    /** 强化库存中的装备（消耗星尘与金币，成功率受强化等级影响） */
+    enhanceItem(slotIndex) {
+        const slot = this.inventory.slots[slotIndex];
+        if (!slot || !slot.item) return { success: false, message: '无效的物品' };
+        return this._doEnhance(slot.item);
+    }
+    
+    /** 强化已装备的物品 */
+    enhanceEquippedItem(equipSlot) {
+        const item = this.player.equipment[equipSlot];
+        if (!item) return { success: false, message: '该槽位没有装备' };
+        return this._doEnhance(item);
+    }
+    
+    _doEnhance(item) {
+        if (!item.canEnhance()) {
+            return { success: false, message: item.getEquipSlot() ? `已达最大强化等级 +${item.maxEnhanceLevel}` : '该物品无法强化' };
+        }
+        
+        const cost = item.getEnhanceCost();
+        
+        if (this.inventory.getItemCount('stardust') < cost.stardust) {
+            return { success: false, message: `星尘不足（需要 ${cost.stardust} 个）` };
+        }
+        if (this.gold < cost.gold) {
+            return { success: false, message: `金币不足（需要 ${cost.gold} 金币）` };
+        }
+        
+        // 扣除材料
+        this.inventory.removeItems('stardust', cost.stardust);
+        this.gold -= cost.gold;
+        
+        // 成功率判定（失败不降级，仅损失材料）
+        const rate = item.getEnhanceRate();
+        const ok = Math.random() * 100 < rate;
+        
+        let message;
+        if (ok) {
+            item.applyEnhance();
+            // 若强化的是已装备物品，立即刷新角色属性
+            this.player.calculateStats();
+            message = `✨ 强化成功！${item.name} 提升至 +${item.enhanceLevel}`;
+        } else {
+            message = `💔 强化失败！${item.name} 保持 +${item.enhanceLevel}（损失 ${cost.stardust} 星尘、${cost.gold} 金币）`;
+        }
+        
+        return { success: ok, message, rate, item, cost };
+    }
+    
+    // ==================== 制作系统 ====================
+    
+    /** 使用材料制作装备 */
+    craftItem(recipeId) {
+        const recipe = RECIPES[recipeId];
+        if (!recipe) return { success: false, message: '配方不存在' };
+        
+        // 检查材料
+        for (const [materialId, need] of Object.entries(recipe.materials)) {
+            if (this.inventory.getItemCount(materialId) < need) {
+                const material = ITEMS[materialId];
+                return { success: false, message: `${material ? material.name : materialId}不足（需要 ${need} 个）` };
+            }
+        }
+        if (this.gold < recipe.goldCost) {
+            return { success: false, message: `金币不足（需要 ${recipe.goldCost} 金币）` };
+        }
+        
+        // 检查背包空间
+        if (!this.inventory.hasSpaceFor(recipe.resultItemId)) {
+            return { success: false, message: '物品栏已满' };
+        }
+        
+        // 扣除材料与金币
+        for (const [materialId, need] of Object.entries(recipe.materials)) {
+            this.inventory.removeItems(materialId, need);
+        }
+        this.gold -= recipe.goldCost;
+        
+        this.inventory.addItem(recipe.resultItemId, 1);
+        
+        return { success: true, message: `⚒️ 制作成功：${recipe.name}` };
+    }
+    
     getPlayer() {
         return this.player;
     }
@@ -658,6 +969,12 @@ class GameState {
     }
     
     saveGame() {
+        const serializeItem = (item) => item ? {
+            itemId: item.id,
+            enhanceLevel: item.enhanceLevel,
+            stats: { ...item.stats }
+        } : null;
+        
         return {
             player: {
                 name: this.player.name,
@@ -665,11 +982,18 @@ class GameState {
                 exp: this.player.exp,
                 health: this.player.health,
                 maxHealth: this.player.maxHealth,
-                attributes: this.player.attributes
+                attributes: this.player.attributes,
+                equipment: {
+                    weapon: serializeItem(this.player.equipment.weapon),
+                    armor: serializeItem(this.player.equipment.armor),
+                    accessory: serializeItem(this.player.equipment.accessory)
+                }
             },
             inventory: this.inventory.slots.map(slot => slot ? {
                 itemId: slot.item.id,
-                count: slot.count
+                count: slot.count,
+                enhanceLevel: slot.item.enhanceLevel,
+                stats: { ...slot.item.stats }
             } : null),
             gold: this.gold,
             quests: this.ensureQuestSystem().saveQuests()
@@ -679,23 +1003,47 @@ class GameState {
     loadGame(saveData) {
         if (!saveData) return false;
         
-        this.player.name = saveData.player.name || this.player.name;
-        this.player.level = saveData.player.level || this.player.level;
-        this.player.exp = saveData.player.exp || this.player.exp;
-        this.player.health = saveData.player.health || this.player.health;
-        this.player.maxHealth = saveData.player.maxHealth || this.player.maxHealth;
-        this.player.attributes = saveData.player.attributes || this.player.attributes;
+        const playerData = saveData.player || {};
+        
+        this.player.name = playerData.name || this.player.name;
+        this.player.level = playerData.level || this.player.level;
+        this.player.exp = playerData.exp || this.player.exp;
+        this.player.health = playerData.health || this.player.health;
+        this.player.maxHealth = playerData.maxHealth || this.player.maxHealth;
+        this.player.attributes = playerData.attributes || this.player.attributes;
+        
+        // 重建装备栏（恢复强化等级与属性）
+        this.player.equipment = { weapon: null, armor: null, accessory: null };
+        if (playerData.equipment) {
+            for (const slot of ['weapon', 'armor', 'accessory']) {
+                const data = playerData.equipment[slot];
+                if (data && ITEMS[data.itemId]) {
+                    const item = ITEMS[data.itemId].clone();
+                    item.enhanceLevel = data.enhanceLevel || 0;
+                    if (data.stats) item.stats = { ...data.stats };
+                    this.player.equipment[slot] = item;
+                    // 装备生命加成计入最大生命
+                    if (item.stats.maxHealth) {
+                        this.player.maxHealth += item.stats.maxHealth;
+                    }
+                }
+            }
+        }
+        this.player.health = Math.min(this.player.health, this.player.maxHealth);
         this.player.calculateStats();
         
         this.gold = saveData.gold || 0;
         
-        // 重建物品栏
+        // 重建物品栏（独立实例 + 恢复强化等级与属性）
         this.inventory = new Inventory();
         if (saveData.inventory) {
             saveData.inventory.forEach((slot, index) => {
                 if (slot && ITEMS[slot.itemId]) {
+                    const item = ITEMS[slot.itemId].clone();
+                    item.enhanceLevel = slot.enhanceLevel || 0;
+                    if (slot.stats) item.stats = { ...slot.stats };
                     this.inventory.slots[index] = {
-                        item: ITEMS[slot.itemId],
+                        item,
                         count: slot.count
                     };
                 }
@@ -735,6 +1083,7 @@ const gameState = new GameState();
 window.RPG = {
     gameState,
     ITEMS,
+    RECIPES,
     ENEMIES,
     ITEM_TYPES,
     ITEM_RARITIES,

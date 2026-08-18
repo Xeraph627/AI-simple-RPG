@@ -280,6 +280,192 @@
             padding: 15px 0;
         }
         
+        /* 装备栏 */
+        .equipment-section {
+            margin-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            padding-top: 15px;
+        }
+        
+        .equip-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid #3a3f5a;
+            border-radius: 10px;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .equip-row:hover {
+            border-color: #6a72a0;
+            background: rgba(106, 114, 160, 0.15);
+        }
+        
+        .equip-slot-name {
+            font-size: 13px;
+            color: #8a93b4;
+            width: 55px;
+            flex-shrink: 0;
+            font-weight: 600;
+        }
+        
+        .equip-slot-icon {
+            font-size: 22px;
+            width: 28px;
+            text-align: center;
+        }
+        
+        .equip-item-name {
+            font-size: 13px;
+            color: #fff;
+            flex: 1;
+        }
+        
+        .equip-item-name .enhance-badge {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+        
+        .equip-item-name .equip-stats-text {
+            color: #2ecc71;
+            font-size: 11px;
+            margin-left: 6px;
+        }
+        
+        .equip-empty {
+            color: #555b78;
+            font-size: 12px;
+        }
+        
+        /* 制作工坊 */
+        .craft-panel {
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-top: 20px;
+        }
+        
+        .craft-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+        }
+        
+        .craft-card {
+            background: rgba(0, 0, 0, 0.25);
+            border: 2px solid #3a3f5a;
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .craft-card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .craft-card-icon {
+            font-size: 26px;
+        }
+        
+        .craft-card-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #fff;
+        }
+        
+        .craft-card-desc {
+            font-size: 11px;
+            color: #8a93b4;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+        
+        .craft-materials {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+        
+        .craft-material {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 3px 8px;
+            border-radius: 12px;
+            color: #b0b7d0;
+        }
+        
+        .craft-material.enough {
+            color: #2ecc71;
+        }
+        
+        .craft-material.missing {
+            color: #e74c3c;
+        }
+        
+        .craft-btn {
+            margin-top: auto;
+            padding: 8px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .craft-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .craft-btn:disabled {
+            background: #3a3f5a;
+            cursor: not-allowed;
+        }
+        
+        /* 物品详情-强化信息 */
+        .item-detail-enhance {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+        
+        .item-detail-enhance .enhance-level-text {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+        
+        .item-detail-enhance .enhance-rate-text {
+            color: #3498db;
+        }
+        
+        .item-detail-enhance .enhance-cost-text {
+            color: #e74c3c;
+        }
+        
+        .detail-button.secondary {
+            background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+        }
+        
+        .detail-button.enhance-btn {
+            background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+        }
+        
         /* 右侧主内容区域 */
         .game-area {
             display: flex;
@@ -859,6 +1045,14 @@
                         <div class="attribute-value" id="attrAttack">12</div>
                     </div>
                 </div>
+                
+                <!-- 装备栏 -->
+                <div class="equipment-section">
+                    <div class="panel-title">
+                        <span>🛡️ 装备栏</span>
+                    </div>
+                    <div id="equipmentList"></div>
+                </div>
             </div>
             
             <!-- 任务日志面板 -->
@@ -952,6 +1146,15 @@
             </div>
             <div class="inventory-grid" id="inventoryGrid"></div>
         </div>
+        
+        <!-- 制作工坊 -->
+        <div class="craft-panel">
+            <div class="inventory-title">
+                <span>⚒️ 制作工坊</span>
+                <span style="font-size: 12px; color: #8a93b4;">消耗星尘与金币制作装备</span>
+            </div>
+            <div class="craft-grid" id="craftGrid"></div>
+        </div>
     </div>
     
     <!-- 物品详情面板 -->
@@ -967,7 +1170,10 @@
         <div class="item-detail-description" id="detailItemDescription">
             这是一个物品的描述。
         </div>
+        <div class="item-detail-enhance" id="detailEnhanceInfo" style="display: none;"></div>
         <div class="item-detail-actions">
+            <button class="detail-button secondary" onclick="equipDetailItem()" id="equipDetailButton" style="display: none;">装备</button>
+            <button class="detail-button enhance-btn" onclick="enhanceDetailItem()" id="enhanceDetailButton" style="display: none;">强化</button>
             <button class="detail-button" onclick="useDetailItem()" id="useDetailButton">使用物品</button>
             <button class="detail-button" onclick="closeItemDetail()">关闭</button>
         </div>
@@ -982,7 +1188,8 @@
     <script>
         // ==================== 游戏初始化 ====================
         const game = window.RPG.gameState;
-        let selectedItemSlot = null;
+        let selectedItemSlot = null;  // 选中的库存槽位
+        let selectedEquipSlot = null; // 选中的装备槽位（weapon/armor/accessory）
         
         // 初始化UI
         function initUI() {
@@ -990,6 +1197,8 @@
             updateInventoryUI();
             updateSceneUI();
             updateQuestUI();
+            updateEquipmentUI();
+            updateCraftUI();
         }
         
         // 更新玩家UI
@@ -1027,7 +1236,7 @@
             
             // 战斗属性
             document.getElementById('playerAttack').textContent = player.stats.attack;
-            document.getElementById('playerDefense').textContent = player.attributes.defense;
+            document.getElementById('playerDefense').textContent = player.stats.defense;
             
             // 金币
             document.getElementById('playerGold').textContent = game.gold;
@@ -1073,7 +1282,133 @@
             }
         }
         
-        // 显示物品详情
+        // 更新装备栏UI
+        function updateEquipmentUI() {
+            const container = document.getElementById('equipmentList');
+            if (!container) return;
+            container.innerHTML = '';
+            
+            const player = game.getPlayer();
+            const slotDefs = [
+                { key: 'weapon', label: '武器', emptyIcon: '⚔️' },
+                { key: 'armor', label: '护甲', emptyIcon: '🛡️' },
+                { key: 'accessory', label: '饰品', emptyIcon: '🍀' }
+            ];
+            
+            slotDefs.forEach(slotDef => {
+                const row = document.createElement('div');
+                row.className = 'equip-row';
+                
+                const name = document.createElement('span');
+                name.className = 'equip-slot-name';
+                name.textContent = slotDef.label;
+                
+                const icon = document.createElement('span');
+                icon.className = 'equip-slot-icon';
+                
+                const item = player.equipment[slotDef.key];
+                
+                if (item) {
+                    icon.textContent = item.icon;
+                    const itemName = document.createElement('span');
+                    itemName.className = 'equip-item-name';
+                    itemName.innerHTML = `${item.name}${item.enhanceLevel ? ` <span class="enhance-badge">+${item.enhanceLevel}</span>` : ''} <span class="equip-stats-text">${formatItemStats(item)}</span>`;
+                    row.title = '点击查看/卸下';
+                    row.onclick = () => showEquipDetail(slotDef.key);
+                    row.appendChild(name);
+                    row.appendChild(icon);
+                    row.appendChild(itemName);
+                } else {
+                    icon.textContent = slotDef.emptyIcon;
+                    const empty = document.createElement('span');
+                    empty.className = 'equip-item-name equip-empty';
+                    empty.textContent = '空';
+                    row.appendChild(name);
+                    row.appendChild(icon);
+                    row.appendChild(empty);
+                }
+                
+                container.appendChild(row);
+            });
+        }
+        
+        // 更新制作工坊UI
+        function updateCraftUI() {
+            const grid = document.getElementById('craftGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            
+            const recipes = window.RPG.RECIPES;
+            const inventory = game.getInventory();
+            const gold = game.gold;
+            
+            Object.values(recipes).forEach(recipe => {
+                const card = document.createElement('div');
+                card.className = 'craft-card';
+                
+                const header = document.createElement('div');
+                header.className = 'craft-card-header';
+                
+                const icon = document.createElement('span');
+                icon.className = 'craft-card-icon';
+                icon.textContent = recipe.icon;
+                
+                const name = document.createElement('span');
+                name.className = 'craft-card-name';
+                name.textContent = recipe.name;
+                
+                header.appendChild(icon);
+                header.appendChild(name);
+                
+                const desc = document.createElement('div');
+                desc.className = 'craft-card-desc';
+                desc.textContent = recipe.description;
+                
+                const materials = document.createElement('div');
+                materials.className = 'craft-materials';
+                
+                let canCraft = true;
+                
+                // 材料需求
+                Object.entries(recipe.materials).forEach(([materialId, need]) => {
+                    const material = window.RPG.ITEMS[materialId];
+                    const have = inventory.getItemCount(materialId);
+                    const span = document.createElement('span');
+                    span.className = `craft-material ${have >= need ? 'enough' : 'missing'}`;
+                    span.textContent = `${material ? material.icon : ''}${material ? material.name : materialId} ${have}/${need}`;
+                    materials.appendChild(span);
+                    if (have < need) canCraft = false;
+                });
+                
+                // 金币需求
+                const goldSpan = document.createElement('span');
+                goldSpan.className = `craft-material ${gold >= recipe.goldCost ? 'enough' : 'missing'}`;
+                goldSpan.textContent = `💰金币 ${gold}/${recipe.goldCost}`;
+                materials.appendChild(goldSpan);
+                if (gold < recipe.goldCost) canCraft = false;
+                
+                const btn = document.createElement('button');
+                btn.className = 'craft-btn';
+                btn.textContent = '制作';
+                btn.disabled = !canCraft;
+                btn.onclick = () => {
+                    const result = game.craftItem(recipe.id);
+                    showNotification(result.message, result.success ? 'win' : 'lose');
+                    if (result.success) {
+                        refreshAllUI();
+                    }
+                };
+                
+                card.appendChild(header);
+                card.appendChild(desc);
+                card.appendChild(materials);
+                card.appendChild(btn);
+                
+                grid.appendChild(card);
+            });
+        }
+        
+        // 显示物品详情（库存）
         function showItemDetail(slotIndex) {
             const inventory = game.getInventory();
             const slot = inventory.slots[slotIndex];
@@ -1081,30 +1416,164 @@
             if (!slot || !slot.item) return;
             
             selectedItemSlot = slotIndex;
+            selectedEquipSlot = null;
+            openItemDetail(slot.item);
+        }
+        
+        // 显示已装备物品详情（装备栏）
+        function showEquipDetail(equipSlot) {
+            const item = game.getPlayer().equipment[equipSlot];
+            if (!item) return;
             
-            const item = slot.item;
+            selectedEquipSlot = equipSlot;
+            selectedItemSlot = null;
+            openItemDetail(item);
+        }
+        
+        // 打开详情面板（通用）
+        function openItemDetail(item) {
             const rarityName = getRarityName(item.rarity);
             
             document.getElementById('detailItemIcon').textContent = item.icon;
-            document.getElementById('detailItemName').textContent = item.name;
-            document.getElementById('detailItemDescription').textContent = item.description || '没有描述';
+            document.getElementById('detailItemName').textContent = item.name + (item.enhanceLevel ? ` +${item.enhanceLevel}` : '');
+            document.getElementById('detailItemDescription').textContent = buildItemDescription(item);
             
             const rarityClass = `rarity-${item.rarity}-bg`;
             const rarityElement = document.getElementById('detailItemRarity');
             rarityElement.textContent = rarityName;
             rarityElement.className = `item-detail-rarity ${rarityClass}`;
             
-            // 显示使用按钮（如果是消耗品）
+            // 使用按钮（消耗品）
             const useButton = document.getElementById('useDetailButton');
-            if (item.type === window.RPG.ITEM_TYPES.CONSUMABLE) {
-                useButton.style.display = 'block';
+            useButton.style.display = item.type === window.RPG.ITEM_TYPES.CONSUMABLE ? 'block' : 'none';
+            
+            // 装备按钮（装备类：背包显示"装备"，装备栏显示"卸下"）
+            const equipButton = document.getElementById('equipDetailButton');
+            const equipSlot = item.getEquipSlot ? item.getEquipSlot() : null;
+            if (equipSlot) {
+                equipButton.style.display = 'block';
+                equipButton.textContent = selectedEquipSlot ? '卸下' : '装备';
             } else {
-                useButton.style.display = 'none';
+                equipButton.style.display = 'none';
             }
+            
+            // 强化按钮与强化信息
+            renderEnhanceInfo(item);
             
             // 显示面板
             document.getElementById('itemDetailOverlay').classList.add('active');
             document.getElementById('itemDetailPanel').classList.add('active');
+        }
+        
+        // 物品描述（含属性加成）
+        function buildItemDescription(item) {
+            let desc = item.description || '没有描述';
+            const statsText = formatItemStats(item);
+            if (statsText) {
+                desc += `\n[属性加成] ${statsText}`;
+            }
+            return desc;
+        }
+        
+        // 格式化物品属性加成
+        function formatItemStats(item) {
+            const parts = [];
+            const stats = item.stats || {};
+            if (stats.attack) parts.push(`攻击+${stats.attack}`);
+            if (stats.magicAttack) parts.push(`魔攻+${stats.magicAttack}`);
+            if (stats.defense) parts.push(`防御+${stats.defense}`);
+            if (stats.maxHealth) parts.push(`生命+${stats.maxHealth}`);
+            if (stats.hitRate) parts.push(`命中+${stats.hitRate}%`);
+            if (stats.dodgeRate) parts.push(`闪避+${stats.dodgeRate}%`);
+            if (stats.critRate) parts.push(`暴击+${stats.critRate}%`);
+            if (stats.critDamage) parts.push(`暴伤+${stats.critDamage}%`);
+            return parts.join('，');
+        }
+        
+        // 渲染强化信息区
+        function renderEnhanceInfo(item) {
+            const infoEl = document.getElementById('detailEnhanceInfo');
+            const enhanceBtn = document.getElementById('enhanceDetailButton');
+            
+            const equipSlot = item.getEquipSlot ? item.getEquipSlot() : null;
+            if (!equipSlot) {
+                infoEl.style.display = 'none';
+                enhanceBtn.style.display = 'none';
+                return;
+            }
+            
+            const hasStardust = game.getInventory().getItemCount('stardust');
+            
+            if (item.canEnhance()) {
+                const cost = item.getEnhanceCost();
+                enhanceBtn.style.display = 'block';
+                enhanceBtn.textContent = `强化（+${item.enhanceLevel} → +${item.enhanceLevel + 1}）`;
+                infoEl.style.display = 'block';
+                infoEl.innerHTML = `
+                    <div>强化等级：<span class="enhance-level-text">+${item.enhanceLevel}</span> / +${item.maxEnhanceLevel}</div>
+                    <div>成功率：<span class="enhance-rate-text">${item.getEnhanceRate()}%</span></div>
+                    <div>消耗：<span class="enhance-cost-text">⭐星尘 ×${cost.stardust}（持有 ${hasStardust}）</span>，<span class="enhance-cost-text">💰金币 ${cost.gold}</span></div>
+                    ${formatItemStats(item) ? `<div>当前加成：${formatItemStats(item)}</div>` : ''}
+                `;
+            } else {
+                enhanceBtn.style.display = 'none';
+                infoEl.style.display = 'block';
+                infoEl.innerHTML = `
+                    <div>强化等级：<span class="enhance-level-text">+${item.enhanceLevel}</span>（已满级）</div>
+                    ${formatItemStats(item) ? `<div>当前加成：${formatItemStats(item)}</div>` : ''}
+                `;
+            }
+        }
+        
+        // 装备/卸下详情中的物品
+        function equipDetailItem() {
+            let result;
+            if (selectedEquipSlot) {
+                result = game.unequipItem(selectedEquipSlot);
+            } else if (selectedItemSlot !== null) {
+                result = game.equipItem(selectedItemSlot);
+            } else {
+                return;
+            }
+            
+            showNotification(result.message, result.success ? 'heal' : 'lose');
+            if (result.success) {
+                closeItemDetail();
+                refreshAllUI();
+            }
+        }
+        
+        // 强化详情中的物品
+        function enhanceDetailItem() {
+            let result;
+            if (selectedEquipSlot) {
+                result = game.enhanceEquippedItem(selectedEquipSlot);
+            } else if (selectedItemSlot !== null) {
+                result = game.enhanceItem(selectedItemSlot);
+            } else {
+                return;
+            }
+            
+            showNotification(result.message, result.success ? 'heal' : 'info');
+            refreshAllUI();
+            
+            // 刷新详情面板中的强化信息（面板保持打开）
+            if (selectedEquipSlot) {
+                const item = game.getPlayer().equipment[selectedEquipSlot];
+                if (item) renderEnhanceInfo(item);
+            } else if (selectedItemSlot !== null) {
+                const slot = game.getInventory().slots[selectedItemSlot];
+                if (slot && slot.item) renderEnhanceInfo(slot.item);
+            }
+        }
+        
+        // 刷新所有UI
+        function refreshAllUI() {
+            updatePlayerUI();
+            updateInventoryUI();
+            updateEquipmentUI();
+            updateCraftUI();
+            updateQuestUI();
         }
         
         // 关闭物品详情
@@ -1112,6 +1581,7 @@
             document.getElementById('itemDetailOverlay').classList.remove('active');
             document.getElementById('itemDetailPanel').classList.remove('active');
             selectedItemSlot = null;
+            selectedEquipSlot = null;
         }
         
         // 使用详情面板中的物品
@@ -1223,6 +1693,8 @@
                     handleQuestResults(questResults);
                     updateQuestUI();
                     updateInventoryUI();
+                    updateEquipmentUI();
+                    updateCraftUI();
                     updatePlayerUI();
                     
                     // 战斗结束，返回场景选择
@@ -1537,6 +2009,8 @@
                 e.target.closest('.scene-card') ||
                 e.target.closest('.action-button') ||
                 e.target.closest('.item-detail-panel') ||
+                e.target.closest('.equip-row') ||
+                e.target.closest('.craft-btn') ||
                 e.target.closest('.overlay')) {
                 return;
             }

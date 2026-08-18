@@ -534,6 +534,41 @@
             background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
         }
         
+        .detail-button.danger-btn {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+        
+        /* 战斗技能栏 */
+        .skill-bar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 0 0 20px;
+        }
+        
+        .skill-button {
+            padding: 10px 16px;
+            background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .skill-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(46, 204, 113, 0.4);
+        }
+        
+        .skill-button:disabled {
+            background: #3a3f5a;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
         /* 右侧主内容区域 */
         .game-area {
             display: flex;
@@ -1189,16 +1224,15 @@
                         <button class="action-button danger" onclick="playerAttack()" id="attackButton">
                             ⚔️ 攻击
                         </button>
-                        <button class="action-button success" onclick="useSelectedItem()" id="useItemButton">
-                            💊 使用物品
-                        </button>
                         <button class="action-button" onclick="fleeBattle()" id="fleeButton">
                             🏃 逃跑
                         </button>
                     </div>
                     
+                    <div class="skill-bar" id="skillBar"></div>
+                    
                     <div class="battle-log" id="battleLog">
-                        <div class="log-entry">战斗准备就绪...</div>
+                        <div class="log-entry">战斗准备就绪...（快捷键：A 攻击 / F 逃跑 / 1-6 使用药水）</div>
                     </div>
                 </div>
             </div>
@@ -1263,6 +1297,7 @@
         <div class="item-detail-actions">
             <button class="detail-button secondary" onclick="equipDetailItem()" id="equipDetailButton" style="display: none;">装备</button>
             <button class="detail-button enhance-btn" onclick="enhanceDetailItem()" id="enhanceDetailButton" style="display: none;">强化</button>
+            <button class="detail-button danger-btn" onclick="dismantleDetailItem()" id="dismantleDetailButton" style="display: none;">拆解</button>
             <button class="detail-button" onclick="useDetailItem()" id="useDetailButton">使用物品</button>
             <button class="detail-button" onclick="closeItemDetail()">关闭</button>
         </div>
@@ -1546,6 +1581,15 @@
                 equipButton.style.display = 'none';
             }
             
+            // 拆解按钮（仅背包中的装备类物品：消耗金币拆解为星尘）
+            const dismantleButton = document.getElementById('dismantleDetailButton');
+            if (equipSlot && !selectedEquipSlot) {
+                dismantleButton.style.display = 'block';
+                dismantleButton.title = `拆解为 ${window.RPG.getItemStardustValue(item)} 星尘（消耗 ${window.RPG.getDismantleGoldCost(item)} 金币）`;
+            } else {
+                dismantleButton.style.display = 'none';
+            }
+            
             // 强化按钮与强化信息
             renderEnhanceInfo(item);
             
@@ -1656,6 +1700,19 @@
             }
         }
         
+        // 拆解详情中的物品（背包中的装备 → 星尘）
+        function dismantleDetailItem() {
+            if (selectedItemSlot === null) return;
+            
+            const result = game.dismantleItem(selectedItemSlot);
+            showNotification(result.message, result.success ? 'info' : 'lose');
+            
+            if (result.success) {
+                closeItemDetail();
+                refreshAllUI();
+            }
+        }
+        
         // 刷新所有UI
         function refreshAllUI() {
             updatePlayerUI();
@@ -1701,16 +1758,6 @@
             }
         }
         
-        // 使用选中的物品（在战斗中）
-        function useSelectedItem() {
-            if (selectedItemSlot !== null) {
-                useItem(selectedItemSlot);
-                selectedItemSlot = null;
-            } else {
-                showNotification('请先选择一个物品', 'info');
-            }
-        }
-        
         // 开始战斗
         function startBattle(enemyId) {
             const battleSystem = game.getBattleSystem();
@@ -1748,7 +1795,38 @@
             document.getElementById('enemyHealthBar').style.width = `${healthPercent}%`;
             document.getElementById('enemyHealthBar').textContent = `${Math.round(healthPercent)}%`;
             
+            renderSkillBar();
             updatePlayerUI();
+        }
+        
+        // 渲染战斗技能栏
+        function renderSkillBar() {
+            const bar = document.getElementById('skillBar');
+            if (!bar) return;
+            bar.innerHTML = '';
+            
+            const battleSystem = game.getBattleSystem();
+            const player = game.getPlayer();
+            
+            for (const [id, skill] of Object.entries(window.RPG.SKILLS)) {
+                // 未达解锁等级不显示
+                if (player.level < skill.unlockLevel) continue;
+                
+                const cd = battleSystem.getSkillCooldown(id);
+                const btn = document.createElement('button');
+                btn.className = 'skill-button';
+                btn.title = skill.description + (cd > 0 ? `（冷却中，剩 ${cd} 回合）` : '');
+                
+                if (cd > 0) {
+                    btn.disabled = true;
+                    btn.textContent = `${skill.icon} ${skill.name} (${cd})`;
+                } else {
+                    btn.textContent = `${skill.icon} ${skill.name}`;
+                    btn.onclick = () => useSkillInBattle(id);
+                }
+                
+                bar.appendChild(btn);
+            }
         }
         
         // 玩家攻击
@@ -1758,6 +1836,29 @@
             if (!battleSystem.isInBattle) return;
             
             const result = battleSystem.playerAttack();
+            afterPlayerAction(result);
+        }
+        
+        // 使用技能
+        function useSkillInBattle(skillId) {
+            const battleSystem = game.getBattleSystem();
+            
+            if (!battleSystem.isInBattle) return;
+            
+            const result = battleSystem.useSkill(skillId);
+            
+            // 技能不可用（等级不足/冷却中）
+            if (result && result.result === 'error') {
+                showNotification(result.message, 'info');
+                return;
+            }
+            
+            afterPlayerAction(result);
+        }
+        
+        // 玩家行动后的统一处理（刷新UI + 胜负分支）
+        function afterPlayerAction(result) {
+            const battleSystem = game.getBattleSystem();
             
             updateBattleUI();
             updatePlayerUI();
@@ -1766,41 +1867,46 @@
             const logs = battleSystem.getBattleLog();
             updateBattleLog(logs);
             
-            if (result) {
-                if (result.result === 'win') {
-                    showNotification(`击败敌人！获得${result.exp}经验值`, 'win');
-                    game.addGold(result.gold || 0);
-                    updatePlayerUI();
-                    
-                    // 检查是否升级
-                    if (result.levelUp) {
-                        showLevelUpNotification();
-                    }
-                    
-                    // 任务进度联动（击杀任务 + 掉落收集任务）
-                    const questResults = game.onEnemyDefeated(result.enemyId, result.drops);
-                    handleQuestResults(questResults);
-                    updateQuestUI();
-                    updateInventoryUI();
-                    updateEquipmentUI();
-                    updateCraftUI();
-                    updatePlayerUI();
-                    
-                    // 战斗结束，返回场景选择
-                    setTimeout(() => {
-                        endBattle();
-                    }, 2000);
-                } else if (result.result === 'lose') {
-                    // 战败处理：复活至30%生命，损失10%金币
-                    const goldLoss = game.handleDefeat();
-                    updatePlayerUI();
-                    showNotification(goldLoss > 0 ? `你被击败了...损失${goldLoss}金币` : '你被击败了...', 'lose');
-                    
-                    // 战斗结束，返回场景选择
-                    setTimeout(() => {
-                        endBattle();
-                    }, 2000);
+            handleBattleResult(result);
+        }
+        
+        // 处理战斗结果（胜利/失败）
+        function handleBattleResult(result) {
+            if (!result) return;
+            
+            if (result.result === 'win') {
+                showNotification(`击败敌人！获得${result.exp}经验值`, 'win');
+                game.addGold(result.gold || 0);
+                updatePlayerUI();
+                
+                // 检查是否升级
+                if (result.levelUp) {
+                    showLevelUpNotification();
                 }
+                
+                // 任务进度联动（击杀任务 + 掉落收集任务）
+                const questResults = game.onEnemyDefeated(result.enemyId, result.drops);
+                handleQuestResults(questResults);
+                updateQuestUI();
+                updateInventoryUI();
+                updateEquipmentUI();
+                updateCraftUI();
+                updatePlayerUI();
+                
+                // 战斗结束，返回场景选择
+                setTimeout(() => {
+                    endBattle();
+                }, 2000);
+            } else if (result.result === 'lose') {
+                // 战败处理：复活至30%生命，损失10%金币
+                const goldLoss = game.handleDefeat();
+                updatePlayerUI();
+                showNotification(goldLoss > 0 ? `你被击败了...损失${goldLoss}金币` : '你被击败了...', 'lose');
+                
+                // 战斗结束，返回场景选择
+                setTimeout(() => {
+                    endBattle();
+                }, 2000);
             }
         }
         
@@ -1821,7 +1927,7 @@
             document.getElementById('sceneSelector').style.display = 'block';
             
             // 重置战斗日志
-            document.getElementById('battleLog').innerHTML = '<div class="log-entry">战斗准备就绪...</div>';
+            document.getElementById('battleLog').innerHTML = '<div class="log-entry">战斗准备就绪...（快捷键：A 攻击 / F 逃跑 / 1-6 使用药水）</div>';
         }
         
         // 更新战斗日志

@@ -549,6 +549,32 @@ const ENEMIES = {
 };
 
 // ==================== 战斗系统 ====================
+// ==================== 技能系统 ====================
+// type: attack(物理倍率) / magic(魔法伤害,无视防御) / combo(多次攻击) / heal(治疗)
+const SKILLS = {
+    power_strike: {
+        id: 'power_strike', name: '重击', icon: '⚡', unlockLevel: 2, cooldown: 2,
+        type: 'attack', multiplier: 1.6,
+        description: '凝聚力量的重击，造成 160% 攻击伤害'
+    },
+    heal: {
+        id: 'heal', name: '治疗术', icon: '💚', unlockLevel: 3, cooldown: 4,
+        type: 'heal', baseHeal: 30, intelligenceFactor: 3,
+        description: '回复生命值（受智力加成）'
+    },
+    fireball: {
+        id: 'fireball', name: '火球术', icon: '🔥', unlockLevel: 4, cooldown: 3,
+        type: 'magic', multiplier: 1.2,
+        description: '魔法火焰攻击，造成魔法伤害并无视防御'
+    },
+    combo: {
+        id: 'combo', name: '连击', icon: '🗡️', unlockLevel: 5, cooldown: 3,
+        type: 'combo', multiplier: 0.6, hits: 2,
+        description: '快速连击 2 次，每次造成 60% 攻击伤害'
+    }
+};
+
+// ==================== 战斗系统 ====================
 class BattleSystem {
     constructor(player, inventory) {
         this.player = player;
@@ -557,6 +583,7 @@ class BattleSystem {
         this.isInBattle = false;
         this.battleLog = [];
         this.turn = 0;
+        this.skillCooldowns = {}; // { skillId: 剩余冷却回合 }
     }
     
     startBattle(enemyId) {
@@ -586,6 +613,7 @@ class BattleSystem {
         this.isInBattle = true;
         this.turn = 0;
         this.battleLog = [];
+        this.skillCooldowns = {};
         
         this.addLog(`⚔️ 战斗开始！遇到了Lv.${enemy.baseLevel}的${enemy.name}`);
         this.addLog(`👤 你的生命值：${this.player.health}/${this.player.maxHealth}`);
@@ -605,11 +633,9 @@ class BattleSystem {
         this.turn++;
         
         // ---------- 玩家攻击 ----------
-        let playerHit = true;
         const hitRoll = Math.random() * 100;
         
         if (hitRoll > this.player.stats.hitRate) {
-            playerHit = false;
             this.addLog(`💨 你的攻击被${this.enemy.name}躲开了！`);
         } else {
             // 暴击判定
@@ -630,26 +656,111 @@ class BattleSystem {
             }
         }
         
-        // 检查敌人死亡
-        if (!this.enemy.isAlive()) {
-            const expGain = this.enemy.expReward;
-            const goldGain = this.enemy.goldReward;
-            const enemyId = this.enemy.id;
-            
-            const leveledUp = this.player.gainExp(expGain);
-            
-            this.addLog(`🎉 你击败了${this.enemy.name}!`);
-            this.addLog(`📈 获得${expGain}经验值`);
-            this.addLog(`💰 获得${goldGain}金币`);
-            
-            // 可能掉落物品
-            const drops = this.tryDropItems();
-            
-            this.endBattle();
-            return { result: 'win', exp: expGain, gold: goldGain, drops, levelUp: leveledUp, enemyId };
+        this.tickCooldowns();
+        
+        if (!this.enemy.isAlive()) return this._resolveWin();
+        return this._enemyCounterAttack();
+    }
+    
+    /**
+     * 使用技能（每回合行动一次，技能消耗回合并进入冷却）
+     * @param {string} skillId 技能id
+     * @returns {Object} 与 playerAttack 相同结构的结果
+     */
+    useSkill(skillId) {
+        if (!this.isInBattle || !this.enemy) return null;
+        
+        const skill = SKILLS[skillId];
+        if (!skill) return { result: 'error', message: '未知技能' };
+        if (this.player.level < skill.unlockLevel) {
+            return { result: 'error', message: `等级不足，需要 Lv.${skill.unlockLevel}` };
+        }
+        if ((this.skillCooldowns[skillId] || 0) > 0) {
+            return { result: 'error', message: `技能冷却中，还需 ${this.skillCooldowns[skillId]} 回合` };
         }
         
-        // ---------- 敌人反击 ----------
+        this.turn++;
+        this.skillCooldowns[skillId] = skill.cooldown;
+        
+        // ---------- 执行技能效果 ----------
+        if (skill.type === 'attack') {
+            const damage = Math.floor(this.player.stats.attack * skill.multiplier);
+            const actualDamage = this.enemy.takeDamage(damage);
+            this.addLog(`⚡ ${skill.name}！对${this.enemy.name}造成${actualDamage}点伤害！`);
+        } else if (skill.type === 'magic') {
+            const damage = Math.floor(this.player.stats.magicAttack * skill.multiplier);
+            this.enemy.health = Math.max(0, this.enemy.health - damage); // 魔法无视防御
+            this.addLog(`🔥 ${skill.name}！造成${damage}点魔法伤害！`);
+        } else if (skill.type === 'combo') {
+            const hits = skill.hits || 2;
+            let total = 0;
+            for (let i = 0; i < hits; i++) {
+                const damage = Math.floor(this.player.stats.attack * skill.multiplier);
+                const actualDamage = this.enemy.takeDamage(damage);
+                total += actualDamage;
+                this.addLog(`🗡️ ${skill.name}第${i + 1}击！造成${actualDamage}点伤害！`);
+            }
+            if (hits > 1) {
+                this.addLog(`📊 ${skill.name}共造成${total}点伤害`);
+            }
+        } else if (skill.type === 'heal') {
+            const healAmount = skill.baseHeal + Math.floor(this.player.attributes.intelligence * (skill.intelligenceFactor || 3));
+            this.player.heal(healAmount);
+            this.addLog(`💚 ${skill.name}！回复${healAmount}点生命值`);
+        }
+        
+        this.tickCooldowns();
+        
+        if (!this.enemy.isAlive()) return this._resolveWin();
+        return this._enemyCounterAttack();
+    }
+    
+    /** 获取当前可用的技能（已解锁且不在冷却中） */
+    getAvailableSkills() {
+        const available = [];
+        for (const [id, skill] of Object.entries(SKILLS)) {
+            if (this.player.level >= skill.unlockLevel && (this.skillCooldowns[id] || 0) <= 0) {
+                available.push(skill);
+            }
+        }
+        return available;
+    }
+    
+    /** 获取技能剩余冷却回合 */
+    getSkillCooldown(skillId) {
+        return this.skillCooldowns[skillId] || 0;
+    }
+    
+    /** 回合结束，所有技能冷却-1 */
+    tickCooldowns() {
+        for (const id of Object.keys(this.skillCooldowns)) {
+            if (this.skillCooldowns[id] > 0) {
+                this.skillCooldowns[id]--;
+            }
+        }
+    }
+    
+    /** 敌人被击败：发经验/金币/掉落，结束战斗（共用逻辑） */
+    _resolveWin() {
+        const expGain = this.enemy.expReward;
+        const goldGain = this.enemy.goldReward;
+        const enemyId = this.enemy.id;
+        
+        const leveledUp = this.player.gainExp(expGain);
+        
+        this.addLog(`🎉 你击败了${this.enemy.name}!`);
+        this.addLog(`📈 获得${expGain}经验值`);
+        this.addLog(`💰 获得${goldGain}金币`);
+        
+        // 可能掉落物品
+        const drops = this.tryDropItems();
+        
+        this.endBattle();
+        return { result: 'win', exp: expGain, gold: goldGain, drops, levelUp: leveledUp, enemyId };
+    }
+    
+    /** 敌人反击回合（共用逻辑） */
+    _enemyCounterAttack() {
         const enemyAction = this.enemy.attackPlayer(this.player);
         
         if (enemyAction.hit) {
@@ -679,6 +790,8 @@ class BattleSystem {
         if (result && result.success) {
             this.addLog(result.message);
             this.addLog(`👤 你的生命值：${this.player.health}/${this.player.maxHealth}`);
+            
+            this.tickCooldowns();
             
             // 敌人反击
             if (this.enemy && this.enemy.isAlive()) {
@@ -963,6 +1076,40 @@ class GameState {
         return goldLoss;
     }
     
+    // ==================== 拆解系统 ====================
+    
+    /**
+     * 拆解背包中的装备类物品（消耗金币，获得星尘；强化等级折算额外星尘）
+     * @param {number} slotIndex 背包槽位
+     */
+    dismantleItem(slotIndex) {
+        const slot = this.inventory.slots[slotIndex];
+        if (!slot || !slot.item) return { success: false, message: '无效的物品' };
+        
+        const item = slot.item;
+        if (!item.getEquipSlot()) {
+            return { success: false, message: '只能拆解装备类物品' };
+        }
+        
+        const goldCost = getDismantleGoldCost(item);
+        if (this.gold < goldCost) {
+            return { success: false, message: `金币不足（拆解需要 ${goldCost} 金币）` };
+        }
+        
+        const stardustGain = getItemStardustValue(item);
+        
+        this.gold -= goldCost;
+        this.inventory.removeItem(slotIndex, 1);
+        this.inventory.addItem('stardust', stardustGain);
+        
+        return {
+            success: true,
+            message: `🔨 已拆解${item.name}，获得 ${stardustGain} 星尘（消耗 ${goldCost} 金币）`,
+            stardust: stardustGain,
+            goldCost
+        };
+    }
+    
     addGold(amount) {
         this.gold += amount;
         return this.gold;
@@ -1076,6 +1223,24 @@ function getRarityName(rarity) {
     return names[rarity] || '未知';
 }
 
+/** 拆解装备可获得的星尘数量（按稀有度，强化等级每级+1） */
+function getItemStardustValue(item) {
+    if (!item || !item.getEquipSlot()) return 0;
+    const base = {
+        [ITEM_RARITIES.COMMON]: 1,
+        [ITEM_RARITIES.UNCOMMON]: 2,
+        [ITEM_RARITIES.RARE]: 4,
+        [ITEM_RARITIES.EPIC]: 6,
+        [ITEM_RARITIES.LEGENDARY]: 10
+    }[item.rarity] || 1;
+    return base + (item.enhanceLevel || 0);
+}
+
+/** 拆解装备所需金币（按物品价值，最少10金币） */
+function getDismantleGoldCost(item) {
+    return Math.max(10, Math.floor((item.value || 0) * 1.5));
+}
+
 // 导出游戏状态实例
 const gameState = new GameState();
 
@@ -1085,11 +1250,14 @@ window.RPG = {
     ITEMS,
     RECIPES,
     ENEMIES,
+    SKILLS,
     ITEM_TYPES,
     ITEM_RARITIES,
     Player,
     Inventory,
     Enemy,
     BattleSystem,
-    GameState
+    GameState,
+    getItemStardustValue,
+    getDismantleGoldCost
 };

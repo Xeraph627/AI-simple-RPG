@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>幻想世界 RPG - Fantasy World RPG</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: linear-gradient(135deg, #1a1e2c 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+        
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        /* 顶部状态栏 */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .player-info {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .player-name {
+            font-size: 20px;
+            font-weight: bold;
+            color: #f1c40f;
+        }
+        
+        .level-badge {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        .game-stats {
+            display: flex;
+            align-items: center;
+            gap: 25px;
+        }
+        
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+        
+        .stat-value {
+            font-weight: bold;
+            color: #2ecc71;
+        }
+        
+        .gold-display {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #f1c40f;
+        }
+        
+        /* 主内容区域 */
+        .main-content {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 20px;
+        }
+        
+        /* 左侧面板 - 角色状态 */
+        .character-panel {
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .panel-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #b0b7d0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .health-section {
+            margin-bottom: 20px;
+        }
+        
+        .health-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #b0b7d0;
+        }
+        
+        .health-bar-outer {
+            background: #3a3f5a;
+            border-radius: 30px;
+            height: 28px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.4);
+            margin-bottom: 8px;
+        }
+        
+        .health-bar-inner {
+            height: 100%;
+            background: linear-gradient(90deg, #e74c3c, #f39c12);
+            border-radius: 30px;
+            transition: width 0.4s ease;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 12px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+        
+        .exp-bar-outer {
+            background: #3a3f5a;
+            border-radius: 30px;
+            height: 12px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        
+        .exp-bar-inner {
+            height: 100%;
+            background: linear-gradient(90deg, #3498db, #9b59b6);
+            border-radius: 30px;
+            transition: width 0.4s ease;
+        }
+        
+        .health-text {
+            font-size: 12px;
+            color: #8a93b4;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .attributes-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .attribute-item {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .attribute-name {
+            font-size: 12px;
+            color: #8a93b4;
+            margin-bottom: 4px;
+        }
+        
+        .attribute-value {
+            font-size: 16px;
+            font-weight: bold;
+            color: #2ecc71;
+        }
+        
+        /* 右侧主内容区域 */
+        .game-area {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        /* 场景选择区域 */
+        .scene-selector {
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .scene-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #b0b7d0;
+        }
+        
+        .scene-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 12px;
+        }
+        
+        .scene-card {
+            background: rgba(0, 0, 0, 0.3);
+            border: 2px solid #3a3f5a;
+            border-radius: 12px;
+            padding: 15px 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .scene-card:hover {
+            border-color: #6a72a0;
+            background: rgba(106, 114, 160, 0.2);
+            transform: translateY(-2px);
+        }
+        
+        .scene-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+        
+        .scene-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #fff;
+        }
+        
+        .scene-desc {
+            font-size: 11px;
+            color: #8a93b4;
+            margin-top: 4px;
+        }
+        
+        /* 战斗区域 */
+        .battle-area {
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: none;
+        }
+        
+        .battle-area.active {
+            display: block;
+        }
+        
+        .battle-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .enemy-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .enemy-icon {
+            font-size: 48px;
+        }
+        
+        .enemy-stats {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .enemy-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #e74c3c;
+        }
+        
+        .enemy-level {
+            font-size: 14px;
+            color: #8a93b4;
+        }
+        
+        .enemy-health-bar {
+            width: 200px;
+            height: 20px;
+            background: #3a3f5a;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .enemy-health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #e74c3c, #c0392b);
+            border-radius: 10px;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+        }
+        
+        .battle-actions {
+            display: flex;
+            gap: 12px;
+            margin: 20px 0;
+        }
+        
+        .action-button {
+            flex: 1;
+            padding: 12px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .action-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .action-button:disabled {
+            background: #3a3f5a;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .action-button.danger {
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+        
+        .action-button.success {
+            background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%);
+        }
+        
+        .battle-log {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 15px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 14px;
+        }
+        
+        .log-entry {
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            color: #b0b7d0;
+        }
+        
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        
+        .log-damage {
+            color: #e74c3c;
+        }
+        
+        .log-heal {
+            color: #2ecc71;
+        }
+        
+        .log-crit {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+        
+        .log-win {
+            color: #2ecc71;
+            font-weight: bold;
+        }
+        
+        .log-lose {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        
+        /* 物品栏 */
+        .inventory-panel {
+            background: rgba(42, 47, 68, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .inventory-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #b0b7d0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
+        }
+        
+        .inventory-slot {
+            background: #1f2438;
+            border: 2px solid #3a3f5a;
+            border-radius: 12px;
+            aspect-ratio: 1 / 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #aab2d0;
+            transition: 0.2s;
+            cursor: pointer;
+            padding: 6px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .inventory-slot:hover {
+            border-color: #6a72a0;
+            background: #2a2f48;
+            transform: scale(1.05);
+        }
+        
+        .inventory-slot.selected {
+            border-color: #f1c40f;
+            box-shadow: 0 0 10px rgba(241, 196, 15, 0.5);
+        }
+        
+        .inventory-slot .item-icon {
+            font-size: 28px;
+            line-height: 1.2;
+        }
+        
+        .inventory-slot .item-name {
+            font-size: 11px;
+            margin-top: 4px;
+            opacity: 0.8;
+        }
+        
+        .inventory-slot .item-count {
+            position: absolute;
+            bottom: 4px;
+            right: 8px;
+            background: rgba(0,0,0,0.6);
+            padding: 0 6px;
+            border-radius: 10px;
+            font-size: 11px;
+            color: #f1c40f;
+        }
+        
+        .inventory-slot.empty {
+            opacity: 0.5;
+            border-style: dashed;
+            cursor: default;
+        }
+        
+        .inventory-slot.empty .item-icon {
+            font-size: 20px;
+            color: #555b78;
+        }
+        
+        /* 稀有度颜色 */
+        .rarity-common { border-color: #7f8c8d; }
+        .rarity-uncommon { border-color: #2ecc71; }
+        .rarity-rare { border-color: #3498db; }
+        .rarity-epic { border-color: #9b59b6; }
+        .rarity-legendary { border-color: #f1c40f; }
+        
+        /* 物品详情面板 */
+        .item-detail-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(42, 47, 68, 0.98);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            max-width: 400px;
+            width: 90%;
+            z-index: 1000;
+            display: none;
+        }
+        
+        .item-detail-panel.active {
+            display: block;
+        }
+        
+        .item-detail-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .item-detail-icon {
+            font-size: 48px;
+        }
+        
+        .item-detail-name {
+            font-size: 20px;
+            font-weight: bold;
+            color: #f1c40f;
+        }
+        
+        .item-detail-rarity {
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .rarity-common-bg { background: #7f8c8d; color: white; }
+        .rarity-uncommon-bg { background: #2ecc71; color: white; }
+        .rarity-rare-bg { background: #3498db; color: white; }
+        .rarity-epic-bg { background: #9b59b6; color: white; }
+        .rarity-legendary-bg { background: #f1c40f; color: black; }
+        
+        .item-detail-description {
+            font-size: 14px;
+            color: #b0b7d0;
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+        
+        .item-detail-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+        
+        .detail-button {
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .detail-button:hover {
+            transform: translateY(-1px);
+        }
+        
+        /* 遮罩层 */
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 999;
+            display: none;
+        }
+        
+        .overlay.active {
+            display: block;
+        }
+        
+        /* 升级提示 */
+        .level-up-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #f1c40f 0%, #f39c12 100%);
+            color: black;
+            padding: 15px 25px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            z-index: 1001;
+            animation: slideIn 0.5s ease, fadeOut 0.5s ease 2s forwards;
+            box-shadow: 0 5px 15px rgba(241, 196, 15, 0.4);
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+            to {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 900px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+            
+            .top-bar {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+            
+            .game-stats {
+                justify-content: center;
+            }
+            
+            .inventory-grid {
+                grid-template-columns: repeat(4, 1fr);
+            }
+        }
+        
+        @media (max-width: 600px) {
+            .app-container {
+                padding: 10px;
+            }
+            
+            .top-bar {
+                padding: 10px;
+            }
+            
+            .player-info {
+                flex-direction: column;
+                gap: 10px;
+            }
+            
+            .game-stats {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 10px;
+            }
+            
+            .scene-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .inventory-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+            
+            .battle-actions {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 顶部状态栏 -->
+        <div class="top-bar">
+            <div class="player-info">
+                <span class="player-name" id="playerName">勇敢的冒险者</span>
+                <span class="level-badge" id="playerLevel">Lv.1</span>
+            </div>
+            <div class="game-stats">
+                <div class="stat-item">
+                    <span>❤️</span>
+                    <span class="stat-value" id="playerHealth">70</span>
+                    <span>/</span>
+                    <span id="playerMaxHealth">100</span>
+                </div>
+                <div class="stat-item">
+                    <span>💰</span>
+                    <span class="stat-value" id="playerGold">0</span>
+                </div>
+                <div class="stat-item">
+                    <span>⚔️</span>
+                    <span class="stat-value" id="playerAttack">12</span>
+                </div>
+                <div class="stat-item">
+                    <span>🛡️</span>
+                    <span class="stat-value" id="playerDefense">5</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 主内容区域 -->
+        <div class="main-content">
+            <!-- 左侧面板 - 角色状态 -->
+            <div class="character-panel">
+                <div class="panel-title">
+                    <span>👤 角色状态</span>
+                </div>
+                
+                <div class="health-section">
+                    <div class="health-label">
+                        <span>生命值</span>
+                        <span id="healthPercent">70%</span>
+                    </div>
+                    <div class="health-bar-outer">
+                        <div class="health-bar-inner" id="healthBar" style="width: 70%;">70%</div>
+                    </div>
+                    <div class="health-text">
+                        <span id="healthText">70 / 100</span>
+                    </div>
+                </div>
+                
+                <div class="health-section">
+                    <div class="health-label">
+                        <span>经验值</span>
+                        <span id="expPercent">0%</span>
+                    </div>
+                    <div class="exp-bar-outer">
+                        <div class="exp-bar-inner" id="expBar" style="width: 0%;"></div>
+                    </div>
+                    <div class="health-text">
+                        <span id="expText">0 / 100</span>
+                    </div>
+                </div>
+                
+                <div class="attributes-grid">
+                    <div class="attribute-item">
+                        <div class="attribute-name">力量</div>
+                        <div class="attribute-value" id="attrStrength">10</div>
+                    </div>
+                    <div class="attribute-item">
+                        <div class="attribute-name">敏捷</div>
+                        <div class="attribute-value" id="attrAgility">8</div>
+                    </div>
+                    <div class="attribute-item">
+                        <div class="attribute-name">智力</div>
+                        <div class="attribute-value" id="attrIntelligence">5</div>
+                    </div>
+                    <div class="attribute-item">
+                        <div class="attribute-name">防御</div>
+                        <div class="attribute-value" id="attrDefense">5</div>
+                    </div>
+                    <div class="attribute-item">
+                        <div class="attribute-name">幸运</div>
+                        <div class="attribute-value" id="attrLuck">2</div>
+                    </div>
+                    <div class="attribute-item">
+                        <div class="attribute-name">攻击力</div>
+                        <div class="attribute-value" id="attrAttack">12</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧主内容区域 -->
+            <div class="game-area">
+                <!-- 场景选择区域 -->
+                <div class="scene-selector" id="sceneSelector">
+                    <div class="scene-title">🌍 选择冒险地点</div>
+                    <div class="scene-grid" id="sceneGrid">
+                        <div class="scene-card" onclick="startBattle('goblin')">
+                            <div class="scene-icon">👹</div>
+                            <div class="scene-name">哥布林营地</div>
+                            <div class="scene-desc">Lv.1-5</div>
+                        </div>
+                        <div class="scene-card" onclick="startBattle('skeleton')">
+                            <div class="scene-icon">💀</div>
+                            <div class="scene-name">墓地</div>
+                            <div class="scene-desc">Lv.3-8</div>
+                        </div>
+                        <div class="scene-card" onclick="startBattle('orc')">
+                            <div class="scene-icon">🧌</div>
+                            <div class="scene-name">兽人村落</div>
+                            <div class="scene-desc">Lv.6-12</div>
+                        </div>
+                        <div class="scene-card" onclick="startBattle('dark_knight')">
+                            <div class="scene-icon">🏇</div>
+                            <div class="scene-name">黑暗城堡</div>
+                            <div class="scene-desc">Lv.10-15</div>
+                        </div>
+                        <div class="scene-card" onclick="startBattle('dragon')">
+                            <div class="scene-icon">🐉</div>
+                            <div class="scene-name">龙之巢穴</div>
+                            <div class="scene-desc">Lv.15-20</div>
+                        </div>
+                        <div class="scene-card" onclick="startBattle('demon')">
+                            <div class="scene-icon">👿</div>
+                            <div class="scene-name">恶魔领域</div>
+                            <div class="scene-desc">Lv.20+</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 战斗区域 -->
+                <div class="battle-area" id="battleArea">
+                    <div class="battle-header">
+                        <div class="enemy-info">
+                            <div class="enemy-icon" id="enemyIcon">👹</div>
+                            <div class="enemy-stats">
+                                <div class="enemy-name" id="enemyName">哥布林</div>
+                                <div class="enemy-level" id="enemyLevel">Lv.1</div>
+                            </div>
+                        </div>
+                        <div class="enemy-health-bar">
+                            <div class="enemy-health-fill" id="enemyHealthBar" style="width: 100%;">100%</div>
+                        </div>
+                    </div>
+                    
+                    <div class="battle-actions">
+                        <button class="action-button danger" onclick="playerAttack()" id="attackButton">
+                            ⚔️ 攻击
+                        </button>
+                        <button class="action-button success" onclick="useSelectedItem()" id="useItemButton">
+                            💊 使用物品
+                        </button>
+                        <button class="action-button" onclick="fleeBattle()" id="fleeButton">
+                            🏃 逃跑
+                        </button>
+                    </div>
+                    
+                    <div class="battle-log" id="battleLog">
+                        <div class="log-entry">战斗准备就绪...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 物品栏 -->
+        <div class="inventory-panel">
+            <div class="inventory-title">
+                <span>🎒 物品栏</span>
+                <span id="inventoryCount">0 / 12</span>
+            </div>
+            <div class="inventory-grid" id="inventoryGrid"></div>
+        </div>
+    </div>
+    
+    <!-- 物品详情面板 -->
+    <div class="overlay" id="itemDetailOverlay" onclick="closeItemDetail()"></div>
+    <div class="item-detail-panel" id="itemDetailPanel">
+        <div class="item-detail-header">
+            <div class="item-detail-icon" id="detailItemIcon">⚔️</div>
+            <div>
+                <div class="item-detail-name" id="detailItemName">物品名称</div>
+                <div class="item-detail-rarity rarity-common-bg" id="detailItemRarity">普通</div>
+            </div>
+        </div>
+        <div class="item-detail-description" id="detailItemDescription">
+            这是一个物品的描述。
+        </div>
+        <div class="item-detail-actions">
+            <button class="detail-button" onclick="useDetailItem()" id="useDetailButton">使用物品</button>
+            <button class="detail-button" onclick="closeItemDetail()">关闭</button>
+        </div>
+    </div>
+    
+    <!-- 升级提示 -->
+    <div class="level-up-notification" id="levelUpNotification"></div>
+    
+    <!-- 游戏脚本 -->
+    <script src="js/game.js"></script>
+    <script>
+        // ==================== 游戏初始化 ====================
+        const game = window.RPG.gameState;
+        let selectedItemSlot = null;
+        
+        // 初始化UI
+        function initUI() {
+            updatePlayerUI();
+            updateInventoryUI();
+            updateSceneUI();
+        }
+        
+        // 更新玩家UI
+        function updatePlayerUI() {
+            const player = game.getPlayer();
+            
+            // 基础信息
+            document.getElementById('playerName').textContent = player.name;
+            document.getElementById('playerLevel').textContent = `Lv.${player.level}`;
+            
+            // 生命值
+            document.getElementById('playerHealth').textContent = player.health;
+            document.getElementById('playerMaxHealth').textContent = player.maxHealth;
+            document.getElementById('healthText').textContent = `${player.health} / ${player.maxHealth}`;
+            document.getElementById('healthPercent').textContent = `${Math.round(player.getHealthPercent())}%`;
+            document.getElementById('healthBar').style.width = `${player.getHealthPercent()}%`;
+            document.getElementById('healthBar').textContent = `${Math.round(player.getHealthPercent())}%`;
+            
+            // 经验值
+            const expPercent = player.getExpPercent();
+            document.getElementById('expPercent').textContent = `${Math.round(expPercent)}%`;
+            document.getElementById('expBar').style.width = `${expPercent}%`;
+            
+            const currentLevelExp = Math.floor(100 * Math.pow(1.5, player.level - 1));
+            const nextLevelExp = Math.floor(100 * Math.pow(1.5, player.level));
+            document.getElementById('expText').textContent = `${player.exp} / ${nextLevelExp}`;
+            
+            // 属性
+            document.getElementById('attrStrength').textContent = player.attributes.strength;
+            document.getElementById('attrAgility').textContent = player.attributes.agility;
+            document.getElementById('attrIntelligence').textContent = player.attributes.intelligence;
+            document.getElementById('attrDefense').textContent = player.attributes.defense;
+            document.getElementById('attrLuck').textContent = player.attributes.luck;
+            document.getElementById('attrAttack').textContent = player.stats.attack;
+            
+            // 战斗属性
+            document.getElementById('playerAttack').textContent = player.stats.attack;
+            document.getElementById('playerDefense').textContent = player.attributes.defense;
+            
+            // 金币
+            document.getElementById('playerGold').textContent = game.gold;
+        }
+        
+        // 更新物品栏UI
+        function updateInventoryUI() {
+            const inventory = game.getInventory();
+            const grid = document.getElementById('inventoryGrid');
+            
+            grid.innerHTML = '';
+            
+            const usedSlots = inventory.slots.filter(slot => slot !== null).length;
+            document.getElementById('inventoryCount').textContent = `${usedSlots} / ${inventory.slotCount}`;
+            
+            for (let i = 0; i < inventory.slotCount; i++) {
+                const slot = inventory.slots[i];
+                const slotElement = document.createElement('div');
+                slotElement.className = 'inventory-slot';
+                slotElement.dataset.slotIndex = i;
+                
+                if (slot && slot.item) {
+                    slotElement.classList.add(slot.item.rarity);
+                    slotElement.innerHTML = `
+                        <div class="item-icon">${slot.item.icon}</div>
+                        <div class="item-name">${slot.item.name}</div>
+                        ${slot.count > 1 ? `<div class="item-count">${slot.count}</div>` : ''}
+                    `;
+                    
+                    // 添加点击事件
+                    slotElement.onclick = function() {
+                        showItemDetail(i);
+                    };
+                } else {
+                    slotElement.classList.add('empty');
+                    slotElement.innerHTML = `
+                        <div class="item-icon">⬜</div>
+                        <div class="item-name">空</div>
+                    `;
+                }
+                
+                grid.appendChild(slotElement);
+            }
+        }
+        
+        // 显示物品详情
+        function showItemDetail(slotIndex) {
+            const inventory = game.getInventory();
+            const slot = inventory.slots[slotIndex];
+            
+            if (!slot || !slot.item) return;
+            
+            selectedItemSlot = slotIndex;
+            
+            const item = slot.item;
+            const rarityName = getRarityName(item.rarity);
+            
+            document.getElementById('detailItemIcon').textContent = item.icon;
+            document.getElementById('detailItemName').textContent = item.name;
+            document.getElementById('detailItemDescription').textContent = item.description || '没有描述';
+            
+            const rarityClass = `rarity-${item.rarity}-bg`;
+            const rarityElement = document.getElementById('detailItemRarity');
+            rarityElement.textContent = rarityName;
+            rarityElement.className = `item-detail-rarity ${rarityClass}`;
+            
+            // 显示使用按钮（如果是消耗品）
+            const useButton = document.getElementById('useDetailButton');
+            if (item.type === window.RPG.ITEM_TYPES.CONSUMABLE) {
+                useButton.style.display = 'block';
+            } else {
+                useButton.style.display = 'none';
+            }
+            
+            // 显示面板
+            document.getElementById('itemDetailOverlay').classList.add('active');
+            document.getElementById('itemDetailPanel').classList.add('active');
+        }
+        
+        // 关闭物品详情
+        function closeItemDetail() {
+            document.getElementById('itemDetailOverlay').classList.remove('active');
+            document.getElementById('itemDetailPanel').classList.remove('active');
+            selectedItemSlot = null;
+        }
+        
+        // 使用详情面板中的物品
+        function useDetailItem() {
+            if (selectedItemSlot !== null) {
+                useItem(selectedItemSlot);
+                closeItemDetail();
+            }
+        }
+        
+        // 使用物品
+        function useItem(slotIndex) {
+            const result = game.useItem(slotIndex);
+            if (result && result.success) {
+                showNotification(result.message, 'heal');
+            }
+            updatePlayerUI();
+            updateInventoryUI();
+        }
+        
+        // 使用选中的物品（在战斗中）
+        function useSelectedItem() {
+            if (selectedItemSlot !== null) {
+                useItem(selectedItemSlot);
+                selectedItemSlot = null;
+            } else {
+                showNotification('请先选择一个物品', 'info');
+            }
+        }
+        
+        // 开始战斗
+        function startBattle(enemyId) {
+            const battleSystem = game.getBattleSystem();
+            
+            if (battleSystem.isInBattle) {
+                showNotification('已经在战斗中！', 'info');
+                return;
+            }
+            
+            if (battleSystem.startBattle(enemyId)) {
+                // 显示战斗区域
+                document.getElementById('sceneSelector').style.display = 'none';
+                document.getElementById('battleArea').classList.add('active');
+                
+                updateBattleUI();
+                
+                // 显示战斗开始消息
+                const logs = battleSystem.getBattleLog();
+                updateBattleLog(logs);
+            }
+        }
+        
+        // 更新战斗UI
+        function updateBattleUI() {
+            const battleSystem = game.getBattleSystem();
+            const enemy = battleSystem.enemy;
+            
+            if (!enemy) return;
+            
+            document.getElementById('enemyIcon').textContent = enemy.icon;
+            document.getElementById('enemyName').textContent = enemy.name;
+            document.getElementById('enemyLevel').textContent = `Lv.${enemy.level}`;
+            
+            const healthPercent = enemy.getHealthPercent();
+            document.getElementById('enemyHealthBar').style.width = `${healthPercent}%`;
+            document.getElementById('enemyHealthBar').textContent = `${Math.round(healthPercent)}%`;
+            
+            updatePlayerUI();
+        }
+        
+        // 玩家攻击
+        function playerAttack() {
+            const battleSystem = game.getBattleSystem();
+            
+            if (!battleSystem.isInBattle) return;
+            
+            const result = battleSystem.playerAttack();
+            
+            updateBattleUI();
+            updatePlayerUI();
+            updateInventoryUI();
+            
+            const logs = battleSystem.getBattleLog();
+            updateBattleLog(logs);
+            
+            if (result) {
+                if (result.result === 'win') {
+                    showNotification(`击败敌人！获得${result.exp}经验值`, 'win');
+                    game.addGold(result.gold || 0);
+                    updatePlayerUI();
+                    
+                    // 检查是否升级
+                    if (result.levelUp) {
+                        showLevelUpNotification();
+                    }
+                    
+                    // 战斗结束，返回场景选择
+                    setTimeout(() => {
+                        endBattle();
+                    }, 2000);
+                } else if (result.result === 'lose') {
+                    showNotification('你被击败了...', 'lose');
+                    
+                    // 战斗结束，返回场景选择
+                    setTimeout(() => {
+                        endBattle();
+                    }, 2000);
+                }
+            }
+        }
+        
+        // 逃跑
+        function fleeBattle() {
+            const battleSystem = game.getBattleSystem();
+            
+            if (battleSystem.isInBattle) {
+                battleSystem.endBattle();
+                endBattle();
+                showNotification('成功逃跑！', 'info');
+            }
+        }
+        
+        // 结束战斗
+        function endBattle() {
+            document.getElementById('battleArea').classList.remove('active');
+            document.getElementById('sceneSelector').style.display = 'block';
+            
+            // 重置战斗日志
+            document.getElementById('battleLog').innerHTML = '<div class="log-entry">战斗准备就绪...</div>';
+        }
+        
+        // 更新战斗日志
+        function updateBattleLog(logs) {
+            const logElement = document.getElementById('battleLog');
+            logElement.innerHTML = '';
+            
+            logs.forEach(log => {
+                const logEntry = document.createElement('div');
+                logEntry.className = 'log-entry';
+                
+                // 根据消息内容添加不同的类
+                if (log.includes('造成') && log.includes('伤害')) {
+                    logEntry.classList.add('log-damage');
+                } else if (log.includes('回复') || log.includes('治疗')) {
+                    logEntry.classList.add('log-heal');
+                } else if (log.includes('暴击')) {
+                    logEntry.classList.add('log-crit');
+                } else if (log.includes('击败') || log.includes('胜利')) {
+                    logEntry.classList.add('log-win');
+                } else if (log.includes('击败了你') || log.includes('失败')) {
+                    logEntry.classList.add('log-lose');
+                }
+                
+                logEntry.textContent = log;
+                logElement.appendChild(logEntry);
+            });
+            
+            // 滚动到最底部
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+        
+        // 显示通知
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.textContent = message;
+            notification.style.position = 'fixed';
+            notification.style.top = '100px';
+            notification.style.right = '20px';
+            notification.style.padding = '10px 20px';
+            notification.style.borderRadius = '8px';
+            notification.style.fontSize = '14px';
+            notification.style.zIndex = '1000';
+            notification.style.animation = 'slideIn 0.3s ease, fadeOut 0.3s ease 2s forwards';
+            
+            if (type === 'heal') {
+                notification.style.background = '#2ecc71';
+                notification.style.color = 'white';
+            } else if (type === 'win') {
+                notification.style.background = 'linear-gradient(135deg, #2ecc71 0%, #27ae60 100%)';
+                notification.style.color = 'white';
+            } else if (type === 'lose') {
+                notification.style.background = 'linear-gradient(135deg, #e74c3c 0%, #c0392b 100%)';
+                notification.style.color = 'white';
+            } else {
+                notification.style.background = '#3498db';
+                notification.style.color = 'white';
+            }
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 2500);
+        }
+        
+        // 显示升级通知
+        function showLevelUpNotification() {
+            const player = game.getPlayer();
+            const notification = document.getElementById('levelUpNotification');
+            notification.textContent = `🎉 升级！达到 Lv.${player.level}`;
+            notification.style.display = 'block';
+            
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+        }
+        
+        // 更新场景UI
+        function updateSceneUI() {
+            // 可以根据玩家等级解锁不同的场景
+            const player = game.getPlayer();
+            const sceneCards = document.querySelectorAll('.scene-card');
+            
+            sceneCards.forEach(card => {
+                const enemyId = card.getAttribute('onclick').match(/startBattle\('([^']+)'\)/)?.[1];
+                if (enemyId) {
+                    const enemy = window.RPG.ENEMIES[enemyId];
+                    if (enemy) {
+                        // 根据玩家等级显示场景难度
+                        const levelRange = card.querySelector('.scene-desc');
+                        if (levelRange) {
+                            const minLevel = Math.max(1, enemy.level - 2);
+                            const maxLevel = enemy.level + 3;
+                            levelRange.textContent = `Lv.${minLevel}-${maxLevel}`;
+                        }
+                    }
+                }
+            });
+        }
+        
+        // 页面加载完成后初始化
+        window.onload = function() {
+            initUI();
+            
+            // 添加CSS动画
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes slideIn {
+                    from {
+                        transform: translateX(100%);
+                        opacity: 0;
+                    }
+                    to {
+                        transform: translateX(0);
+                        opacity: 1;
+                    }
+                }
+                
+                @keyframes fadeOut {
+                    from {
+                        opacity: 1;
+                    }
+                    to {
+                        opacity: 0;
+                        transform: translateY(-20px);
+                    }
+                }
+                
+                .notification {
+                    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+                }
+            `;
+            document.head.appendChild(style);
+        };
+        
+        // 点击页面回复生命值（保留原功能）
+        document.addEventListener('click', function(e) {
+            // 如果点击的是物品槽位，不触发回复
+            if (e.target.closest('.inventory-slot') || 
+                e.target.closest('.scene-card') ||
+                e.target.closest('.action-button') ||
+                e.target.closest('.item-detail-panel') ||
+                e.target.closest('.overlay')) {
+                return;
+            }
+            
+            const player = game.getPlayer();
+            if (player.health < player.maxHealth) {
+                player.heal(5);
+                updatePlayerUI();
+                showNotification('回复5点生命值', 'heal');
+            }
+        });
+        
+        // 监听键盘事件
+        document.addEventListener('keydown', function(e) {
+            const battleSystem = game.getBattleSystem();
+            
+            if (battleSystem.isInBattle) {
+                // 在战斗中按1-6使用物品
+                if (e.key >= '1' && e.key <= '6') {
+                    const slotIndex = parseInt(e.key) - 1;
+                    const inventory = game.getInventory();
+                    
+                    if (slotIndex < inventory.slotCount && inventory.slots[slotIndex]) {
+                        useItem(slotIndex);
+                        updateBattleUI();
+                        updatePlayerUI();
+                        updateInventoryUI();
+                        
+                        const logs = battleSystem.getBattleLog();
+                        updateBattleLog(logs);
+                    }
+                }
+                
+                // 按A攻击
+                if (e.key === 'a' || e.key === 'A') {
+                    playerAttack();
+                }
+                
+                // 按F逃跑
+                if (e.key === 'f' || e.key === 'F') {
+                    fleeBattle();
+                }
+            }
+        });
+        
+        // 保存游戏
+        function saveGame() {
+            const saveData = game.saveGame();
+            localStorage.setItem('rpgGameSave', JSON.stringify(saveData));
+            showNotification('游戏已保存', 'info');
+        }
+        
+        // 读取游戏
+        function loadGame() {
+            const saveData = localStorage.getItem('rpgGameSave');
+            if (saveData) {
+                try {
+                    const parsedData = JSON.parse(saveData);
+                    if (game.loadGame(parsedData)) {
+                        initUI();
+                        showNotification('游戏已读取', 'info');
+                    }
+                } catch (e) {
+                    showNotification('读取失败', 'lose');
+                }
+            } else {
+                showNotification('没有保存的游戏', 'info');
+            }
+        }
+        
+        // 自动保存（每30秒）
+        setInterval(() => {
+            saveGame();
+        }, 30000);
+    </script>
+</body>
+</html>

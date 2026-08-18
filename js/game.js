@@ -61,16 +61,23 @@ class Player {
     
     gainExp(amount) {
         this.exp += amount;
-        const requiredExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.level - 1));
+        let leveledUp = false;
         
-        if (this.exp >= requiredExp) {
-            this.levelUp();
-            return true; // 升级了
+        // 支持一次获得大量经验时连续升级，并保留溢出经验
+        while (true) {
+            const requiredExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.level - 1));
+            if (this.exp >= requiredExp) {
+                this.exp -= requiredExp;
+                this.applyLevelUp();
+                leveledUp = true;
+            } else {
+                break;
+            }
         }
-        return false;
+        return leveledUp;
     }
     
-    levelUp() {
+    applyLevelUp() {
         this.level++;
         this.maxHealth += 20;
         this.health = this.maxHealth; // 升级回满血量
@@ -173,6 +180,7 @@ const ITEMS = {
     iron_sword: new Item('iron_sword', '铁剑', ITEM_TYPES.WEAPON, '⚔️', '普通的铁制长剑', ITEM_RARITIES.COMMON, {}, 5),
     steel_sword: new Item('steel_sword', '钢剑', ITEM_TYPES.WEAPON, '🗡️', '锋利的钢制长剑', ITEM_RARITIES.UNCOMMON, {}, 12),
     magic_staff: new Item('magic_staff', '魔法法杖', ITEM_TYPES.WEAPON, '🪄', '散发魔法能量的法杖', ITEM_RARITIES.RARE, {}, 20),
+    dragon_slayer: new Item('dragon_slayer', '屠龙圣剑', ITEM_TYPES.WEAPON, '⚔️', '传说中斩杀恶龙的神圣之剑', ITEM_RARITIES.LEGENDARY, {}, 100),
     
     // 防具
     wooden_shield: new Item('wooden_shield', '木盾', ITEM_TYPES.ARMOR, '🛡️', '坚固的木制盾牌', ITEM_RARITIES.COMMON, {}, 3),
@@ -272,7 +280,7 @@ class Inventory {
 // ==================== 敌人系统 ====================
 class Enemy {
     constructor(id, name, icon, baseHealth, baseAttack, baseDefense, expReward, goldReward, 
-                description = "", rarity = ITEM_RARITIES.COMMON) {
+                description = "", rarity = ITEM_RARITIES.COMMON, level = 1, dropTable = []) {
         this.id = id;
         this.name = name;
         this.icon = icon;
@@ -286,7 +294,9 @@ class Enemy {
         this.expReward = expReward;
         this.goldReward = goldReward;
         
-        this.level = 1; // 敌人等级
+        this.baseLevel = level; // 基础等级（用于场景展示与掉落缩放）
+        this.level = level;     // 战斗等级（进入战斗后缩放到玩家等级）
+        this.dropTable = dropTable; // 专属掉落表 [{ id, chance }]
     }
     
     scaleToLevel(level) {
@@ -316,12 +326,12 @@ class Enemy {
     }
     
     attackPlayer(player) {
-        // 计算命中
-        const hitChance = 80 + (this.level * 2); // 敌人命中率
+        // 命中判定（考虑玩家闪避）
+        const hitChance = Math.max(20, 80 + (this.level * 2) - player.stats.dodgeRate);
         const randomHit = Math.random() * 100;
         
         if (randomHit > hitChance) {
-            return { hit: false, damage: 0, message: `${this.name}攻击失败！` };
+            return { hit: false, damage: 0, message: `${this.name}的攻击被${player.name}闪避了！` };
         }
         
         // 计算伤害
@@ -340,14 +350,20 @@ class Enemy {
     }
 }
 
-// 预设敌人
+// 预设敌人（含基础等级与专属掉落表）
 const ENEMIES = {
-    goblin: new Enemy('goblin', '哥布林', '👹', 30, 8, 2, 20, 10, '小型的绿色生物，喜欢偷窃', ITEM_RARITIES.COMMON),
-    skeleton: new Enemy('skeleton', '骷髅战士', '💀', 40, 12, 4, 30, 15, '复活的骨骼战士', ITEM_RARITIES.COMMON),
-    orc: new Enemy('orc', '兽人', '🧌', 60, 15, 6, 40, 20, '强壮的兽人战士', ITEM_RARITIES.UNCOMMON),
-    dark_knight: new Enemy('dark_knight', '黑暗骑士', '🏇', 80, 20, 10, 60, 30, '被黑暗力量腐化的骑士', ITEM_RARITIES.RARE),
-    dragon: new Enemy('dragon', '幼年龙', '🐉', 120, 25, 15, 100, 50, '强大的飞行生物', ITEM_RARITIES.EPIC),
-    demon: new Enemy('demon', '恶魔', '👿', 150, 30, 20, 150, 100, '黑暗力量的化身', ITEM_RARITIES.LEGENDARY)
+    goblin: new Enemy('goblin', '哥布林', '👹', 30, 8, 2, 20, 10, '小型的绿色生物，喜欢偷窃', ITEM_RARITIES.COMMON, 2,
+        [{ id: 'health_potion', chance: 0.35 }, { id: 'stardust', chance: 0.1 }]),
+    skeleton: new Enemy('skeleton', '骷髅战士', '💀', 40, 12, 4, 30, 15, '复活的骨骼战士', ITEM_RARITIES.COMMON, 5,
+        [{ id: 'stardust', chance: 0.25 }, { id: 'iron_sword', chance: 0.15 }]),
+    orc: new Enemy('orc', '兽人', '🧌', 60, 15, 6, 40, 20, '强壮的兽人战士', ITEM_RARITIES.UNCOMMON, 8,
+        [{ id: 'stardust', chance: 0.3 }, { id: 'steel_sword', chance: 0.15 }]),
+    dark_knight: new Enemy('dark_knight', '黑暗骑士', '🏇', 80, 20, 10, 60, 30, '被黑暗力量腐化的骑士', ITEM_RARITIES.RARE, 12,
+        [{ id: 'dark_essence', chance: 0.4 }, { id: 'steel_sword', chance: 0.2 }]),
+    dragon: new Enemy('dragon', '幼年龙', '🐉', 120, 25, 15, 100, 50, '强大的飞行生物', ITEM_RARITIES.EPIC, 16,
+        [{ id: 'dark_essence', chance: 0.6 }, { id: 'magic_staff', chance: 0.3 }]),
+    demon: new Enemy('demon', '恶魔', '👿', 150, 30, 20, 150, 100, '黑暗力量的化身', ITEM_RARITIES.LEGENDARY, 22,
+        [{ id: 'dark_essence', chance: 0.8 }, { id: 'dragon_slayer', chance: 0.1 }, { id: 'ancient_map', chance: 0.15 }])
 };
 
 // ==================== 战斗系统 ====================
@@ -365,7 +381,7 @@ class BattleSystem {
         const enemyTemplate = ENEMIES[enemyId];
         if (!enemyTemplate) return false;
         
-        // 根据玩家等级缩放敌人
+        // 根据玩家等级缩放敌人（克隆模板，避免污染预设数据）
         const enemy = new Enemy(
             enemyTemplate.id,
             enemyTemplate.name,
@@ -376,7 +392,9 @@ class BattleSystem {
             enemyTemplate.expReward,
             enemyTemplate.goldReward,
             enemyTemplate.description,
-            enemyTemplate.rarity
+            enemyTemplate.rarity,
+            enemyTemplate.baseLevel,
+            enemyTemplate.dropTable
         );
         
         // 缩放到玩家等级
@@ -387,7 +405,7 @@ class BattleSystem {
         this.turn = 0;
         this.battleLog = [];
         
-        this.addLog(`⚔️ 战斗开始！遇到了Lv.${enemy.level}的${enemy.name}`);
+        this.addLog(`⚔️ 战斗开始！遇到了Lv.${enemy.baseLevel}的${enemy.name}`);
         this.addLog(`👤 你的生命值：${this.player.health}/${this.player.maxHealth}`);
         this.addLog(`👹 敌人生命值：${enemy.health}/${enemy.maxHealth}`);
         
@@ -404,31 +422,52 @@ class BattleSystem {
         
         this.turn++;
         
-        // 玩家攻击
-        const playerDamage = this.player.attributes.strength + Math.floor(Math.random() * 5);
-        const actualDamage = this.enemy.takeDamage(playerDamage);
+        // ---------- 玩家攻击 ----------
+        let playerHit = true;
+        const hitRoll = Math.random() * 100;
         
-        this.addLog(`💥 你对${this.enemy.name}造成${actualDamage}点伤害！`);
+        if (hitRoll > this.player.stats.hitRate) {
+            playerHit = false;
+            this.addLog(`💨 你的攻击被${this.enemy.name}躲开了！`);
+        } else {
+            // 暴击判定
+            const critRoll = Math.random() * 100;
+            const isCrit = critRoll < this.player.stats.critRate;
+            
+            let damage = this.player.stats.attack + Math.floor(Math.random() * 5);
+            if (isCrit) {
+                damage = Math.floor(damage * this.player.stats.critDamage / 100);
+            }
+            
+            const actualDamage = this.enemy.takeDamage(damage);
+            
+            if (isCrit) {
+                this.addLog(`💥 暴击！你对${this.enemy.name}造成${actualDamage}点伤害！`);
+            } else {
+                this.addLog(`💥 你对${this.enemy.name}造成${actualDamage}点伤害！`);
+            }
+        }
         
         // 检查敌人死亡
         if (!this.enemy.isAlive()) {
             const expGain = this.enemy.expReward;
             const goldGain = this.enemy.goldReward;
+            const enemyId = this.enemy.id;
             
-            this.player.gainExp(expGain);
+            const leveledUp = this.player.gainExp(expGain);
             
             this.addLog(`🎉 你击败了${this.enemy.name}!`);
             this.addLog(`📈 获得${expGain}经验值`);
             this.addLog(`💰 获得${goldGain}金币`);
             
             // 可能掉落物品
-            this.tryDropItems();
+            const drops = this.tryDropItems();
             
             this.endBattle();
-            return { result: 'win', exp: expGain, gold: goldGain };
+            return { result: 'win', exp: expGain, gold: goldGain, drops, levelUp: leveledUp, enemyId };
         }
         
-        // 敌人反击
+        // ---------- 敌人反击 ----------
         const enemyAction = this.enemy.attackPlayer(this.player);
         
         if (enemyAction.hit) {
@@ -466,6 +505,13 @@ class BattleSystem {
                 if (enemyAction.hit) {
                     const actualDamage = this.player.takeDamage(enemyAction.damage);
                     this.addLog(enemyAction.message);
+                    
+                    // 检查玩家死亡
+                    if (!this.player.isAlive()) {
+                        this.addLog(`☠️ 你被${this.enemy.name}击败了...`);
+                        this.endBattle();
+                        return { ...result, death: true };
+                    }
                 } else {
                     this.addLog(enemyAction.message);
                 }
@@ -479,29 +525,22 @@ class BattleSystem {
     }
     
     tryDropItems() {
-        // 根据敌人类型和稀有度决定掉落
-        const dropRate = this.enemy.rarity === ITEM_RARITIES.COMMON ? 0.3 :
-                        this.enemy.rarity === ITEM_RARITIES.UNCOMMON ? 0.5 :
-                        this.enemy.rarity === ITEM_RARITIES.RARE ? 0.7 :
-                        0.9;
+        // 根据敌人专属掉落表判定掉落（幸运影响掉率）
+        const drops = [];
+        const luckBonus = this.player.attributes.luck * 2;
         
-        // 尝试掉落金币
-        if (Math.random() < dropRate) {
-            const goldAmount = Math.floor(this.enemy.goldReward * 0.5);
-            // 这里可以添加金币到玩家金币系统
-            this.addLog(`💰 敌人掉落了${goldAmount}金币`);
-        }
-        
-        // 尝试掉落物品
-        if (Math.random() < (dropRate * 0.5)) {
-            const possibleDrops = ['health_potion', 'stardust', 'iron_sword'];
-            const randomItem = possibleDrops[Math.floor(Math.random() * possibleDrops.length)];
-            
-            if (this.inventory.addItem(randomItem, 1)) {
-                const item = ITEMS[randomItem];
-                this.addLog(`🎁 敌人掉落了${item.icon}${item.name}`);
+        for (const drop of this.enemy.dropTable || []) {
+            const chance = Math.min(0.95, (drop.chance || 0) + luckBonus / 100);
+            if (Math.random() < chance) {
+                if (this.inventory.addItem(drop.id, 1)) {
+                    const item = ITEMS[drop.id];
+                    this.addLog(`🎁 敌人掉落了${item.icon}${item.name}`);
+                    drops.push(drop.id);
+                }
             }
         }
+        
+        return drops;
     }
     
     addLog(message) {
@@ -524,6 +563,9 @@ class GameState {
         this.battleSystem = new BattleSystem(this.player, this.inventory);
         this.gold = 0;
         this.currentScene = 'world'; // world, battle, inventory, etc.
+        
+        // 任务系统延迟初始化（依赖 quests.js，加载后再创建）
+        this.questSystem = null;
         
         // 初始化物品栏
         this.initializeInventory();
@@ -565,6 +607,51 @@ class GameState {
         return this.battleSystem;
     }
     
+    getQuestSystem() {
+        return this.ensureQuestSystem();
+    }
+    
+    /** 确保任务系统已创建（quests.js 加载完成后才能实例化） */
+    ensureQuestSystem() {
+        if (!this.questSystem) {
+            this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
+        }
+        return this.questSystem;
+    }
+    
+    acceptQuest(questId) {
+        return this.ensureQuestSystem().acceptQuest(questId);
+    }
+    
+    completeQuest(questId) {
+        return this.ensureQuestSystem().completeQuest(questId);
+    }
+    
+    /**
+     * 敌人被击败后的任务联动（击杀任务 + 收集掉落任务）
+     * @param {string} enemyId 被击败的敌人id
+     * @param {string[]} drops 掉落的物品id列表
+     * @returns {Array} 完成的任务结果列表
+     */
+    onEnemyDefeated(enemyId, drops = []) {
+        const results = [];
+        results.push(...this.ensureQuestSystem().updateQuestProgress({ enemyId }));
+        
+        for (const itemId of drops) {
+            results.push(...this.ensureQuestSystem().updateQuestProgress({ itemId }));
+        }
+        
+        return results.filter(Boolean);
+    }
+    
+    /** 玩家战败处理：复活至30%生命值，并损失10%金币 */
+    handleDefeat() {
+        this.player.health = Math.max(1, Math.floor(this.player.maxHealth * 0.3));
+        const goldLoss = Math.floor(this.gold * 0.1);
+        this.gold = Math.max(0, this.gold - goldLoss);
+        return goldLoss;
+    }
+    
     addGold(amount) {
         this.gold += amount;
         return this.gold;
@@ -584,7 +671,8 @@ class GameState {
                 itemId: slot.item.id,
                 count: slot.count
             } : null),
-            gold: this.gold
+            gold: this.gold,
+            quests: this.ensureQuestSystem().saveQuests()
         };
     }
     
@@ -616,6 +704,10 @@ class GameState {
         
         this.battleSystem = new BattleSystem(this.player, this.inventory);
         
+        // 重建任务系统并恢复任务进度
+        this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
+        this.questSystem.loadQuests(saveData.quests);
+        
         return true;
     }
 }
@@ -628,7 +720,7 @@ function formatNumber(num) {
 function getRarityName(rarity) {
     const names = {
         [ITEM_RARITIES.COMMON]: '普通',
-        [ITEM_RARITIES.UNCOMMON]: '稀有',
+        [ITEM_RARITIES.UNCOMMON]: '精良',
         [ITEM_RARITIES.RARE]: '稀有',
         [ITEM_RARITIES.EPIC]: '史诗',
         [ITEM_RARITIES.LEGENDARY]: '传奇'

@@ -191,6 +191,95 @@
             color: #2ecc71;
         }
         
+        /* 任务日志面板 */
+        .quest-section-title {
+            font-size: 13px;
+            font-weight: bold;
+            color: #8a93b4;
+            margin: 12px 0 8px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .quest-section-title:first-child {
+            margin-top: 0;
+        }
+        
+        .quest-card {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid #3a3f5a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+        }
+        
+        .quest-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+        
+        .quest-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #fff;
+        }
+        
+        .quest-status {
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        
+        .quest-desc {
+            font-size: 12px;
+            color: #8a93b4;
+            line-height: 1.5;
+            margin-bottom: 4px;
+        }
+        
+        .quest-progress {
+            font-size: 12px;
+            color: #f1c40f;
+        }
+        
+        .quest-completed {
+            opacity: 0.7;
+        }
+        
+        .quest-completed .quest-name {
+            text-decoration: line-through;
+            color: #8a93b4;
+        }
+        
+        .quest-accept-btn {
+            margin-top: 8px;
+            width: 100%;
+            padding: 8px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .quest-accept-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .quest-empty {
+            font-size: 13px;
+            color: #8a93b4;
+            text-align: center;
+            padding: 15px 0;
+        }
+        
         /* 右侧主内容区域 */
         .game-area {
             display: flex;
@@ -772,6 +861,16 @@
                 </div>
             </div>
             
+            <!-- 任务日志面板 -->
+            <div class="character-panel">
+                <div class="panel-title">
+                    <span>📜 任务日志</span>
+                </div>
+                <div id="questList">
+                    <div class="quest-empty">加载中...</div>
+                </div>
+            </div>
+            
             <!-- 右侧主内容区域 -->
             <div class="game-area">
                 <!-- 场景选择区域 -->
@@ -879,6 +978,7 @@
     
     <!-- 游戏脚本 -->
     <script src="js/game.js"></script>
+    <script src="js/quests.js"></script>
     <script>
         // ==================== 游戏初始化 ====================
         const game = window.RPG.gameState;
@@ -889,6 +989,7 @@
             updatePlayerUI();
             updateInventoryUI();
             updateSceneUI();
+            updateQuestUI();
         }
         
         // 更新玩家UI
@@ -1029,6 +1130,16 @@
             }
             updatePlayerUI();
             updateInventoryUI();
+            
+            // 使用物品后若被敌人击败（战斗中使用时）
+            if (result && result.death) {
+                const goldLoss = game.handleDefeat();
+                updatePlayerUI();
+                showNotification(goldLoss > 0 ? `你被击败了...损失${goldLoss}金币` : '你被击败了...', 'lose');
+                setTimeout(() => {
+                    endBattle();
+                }, 2000);
+            }
         }
         
         // 使用选中的物品（在战斗中）
@@ -1072,7 +1183,7 @@
             
             document.getElementById('enemyIcon').textContent = enemy.icon;
             document.getElementById('enemyName').textContent = enemy.name;
-            document.getElementById('enemyLevel').textContent = `Lv.${enemy.level}`;
+            document.getElementById('enemyLevel').textContent = `Lv.${enemy.baseLevel}`;
             
             const healthPercent = enemy.getHealthPercent();
             document.getElementById('enemyHealthBar').style.width = `${healthPercent}%`;
@@ -1107,12 +1218,22 @@
                         showLevelUpNotification();
                     }
                     
+                    // 任务进度联动（击杀任务 + 掉落收集任务）
+                    const questResults = game.onEnemyDefeated(result.enemyId, result.drops);
+                    handleQuestResults(questResults);
+                    updateQuestUI();
+                    updateInventoryUI();
+                    updatePlayerUI();
+                    
                     // 战斗结束，返回场景选择
                     setTimeout(() => {
                         endBattle();
                     }, 2000);
                 } else if (result.result === 'lose') {
-                    showNotification('你被击败了...', 'lose');
+                    // 战败处理：复活至30%生命，损失10%金币
+                    const goldLoss = game.handleDefeat();
+                    updatePlayerUI();
+                    showNotification(goldLoss > 0 ? `你被击败了...损失${goldLoss}金币` : '你被击败了...', 'lose');
                     
                     // 战斗结束，返回场景选择
                     setTimeout(() => {
@@ -1230,16 +1351,148 @@
                 if (enemyId) {
                     const enemy = window.RPG.ENEMIES[enemyId];
                     if (enemy) {
-                        // 根据玩家等级显示场景难度
+                        // 根据敌人基础等级显示场景难度
                         const levelRange = card.querySelector('.scene-desc');
                         if (levelRange) {
-                            const minLevel = Math.max(1, enemy.level - 2);
-                            const maxLevel = enemy.level + 3;
+                            const minLevel = Math.max(1, enemy.baseLevel - 2);
+                            const maxLevel = enemy.baseLevel + 3;
                             levelRange.textContent = `Lv.${minLevel}-${maxLevel}`;
                         }
                     }
                 }
             });
+        }
+        
+        // ==================== 任务系统 UI ====================
+        
+        // 更新任务日志面板
+        function updateQuestUI() {
+            const container = document.getElementById('questList');
+            if (!container) return;
+            container.innerHTML = '';
+            
+            const questSystem = game.getQuestSystem();
+            const available = questSystem.getAvailableQuests();
+            const active = questSystem.getActiveQuests();
+            const completed = questSystem.getCompletedQuests();
+            
+            // 可接取任务
+            if (available.length) {
+                container.appendChild(buildQuestSectionTitle(`📌 可接取 (${available.length})`));
+                available.forEach(quest => {
+                    container.appendChild(buildQuestCard(quest, 'available'));
+                });
+            }
+            
+            // 进行中任务
+            if (active.length) {
+                container.appendChild(buildQuestSectionTitle(`⏳ 进行中 (${active.length})`));
+                active.forEach(quest => {
+                    container.appendChild(buildQuestCard(quest, 'active'));
+                });
+            }
+            
+            // 已完成任务
+            if (completed.length) {
+                container.appendChild(buildQuestSectionTitle(`✅ 已完成 (${completed.length})`));
+                completed.forEach(quest => {
+                    container.appendChild(buildQuestCard(quest, 'completed'));
+                });
+            }
+            
+            if (!available.length && !active.length && !completed.length) {
+                const empty = document.createElement('div');
+                empty.className = 'quest-empty';
+                empty.textContent = '暂无任务';
+                container.appendChild(empty);
+            }
+        }
+        
+        function buildQuestSectionTitle(text) {
+            const title = document.createElement('div');
+            title.className = 'quest-section-title';
+            title.textContent = text;
+            return title;
+        }
+        
+        function buildQuestCard(quest, state) {
+            const card = document.createElement('div');
+            card.className = `quest-card quest-${state}`;
+            
+            const header = document.createElement('div');
+            header.className = 'quest-card-header';
+            
+            const name = document.createElement('span');
+            name.className = 'quest-name';
+            name.textContent = quest.name;
+            
+            const status = document.createElement('span');
+            status.className = 'quest-status';
+            status.style.color = quest.getStatusColor();
+            status.textContent = quest.getStatusText();
+            
+            header.appendChild(name);
+            header.appendChild(status);
+            
+            const desc = document.createElement('div');
+            desc.className = 'quest-desc';
+            desc.textContent = quest.description;
+            
+            const progress = document.createElement('div');
+            progress.className = 'quest-progress';
+            progress.textContent = quest.getProgressText();
+            
+            card.appendChild(header);
+            card.appendChild(desc);
+            card.appendChild(progress);
+            
+            if (state === 'available') {
+                const acceptBtn = document.createElement('button');
+                acceptBtn.className = 'quest-accept-btn';
+                acceptBtn.textContent = '接受任务';
+                acceptBtn.onclick = () => {
+                    if (game.acceptQuest(quest.id)) {
+                        showNotification(`已接受任务：${quest.name}`, 'info');
+                        updateQuestUI();
+                    }
+                };
+                card.appendChild(acceptBtn);
+            }
+            
+            return card;
+        }
+        
+        // 处理任务完成结果（显示奖励通知）
+        function handleQuestResults(results) {
+            if (!results || !results.length) return;
+            
+            let leveledUp = false;
+            
+            results.forEach(result => {
+                if (!result || !result.quest) return;
+                
+                const quest = result.quest;
+                const rewards = quest.rewards || {};
+                const parts = [];
+                
+                if (rewards.exp) parts.push(`经验+${rewards.exp}`);
+                if (rewards.gold) parts.push(`金币+${rewards.gold}`);
+                if (rewards.items) {
+                    rewards.items.forEach(item => {
+                        const itemDef = window.RPG.ITEMS[item.id];
+                        parts.push(`${itemDef ? itemDef.icon : ''}${itemDef ? itemDef.name : item.id}×${item.count}`);
+                    });
+                }
+                
+                showNotification(`✅ 任务完成：${quest.name}（${parts.join('，')}）`, 'win');
+                
+                if (result.levelUp) leveledUp = true;
+            });
+            
+            // 任务奖励导致升级时延迟显示升级通知
+            if (leveledUp) {
+                setTimeout(() => showLevelUpNotification(), 600);
+            }
         }
         
         // 页面加载完成后初始化

@@ -76,45 +76,34 @@ class Quest {
             case QUEST_TYPES.KILL:
                 if (data.enemyId === this.progress.targetId) {
                     this.progress.kills = (this.progress.kills || 0) + 1;
-                    return this.checkCompletion();
+                    return this.checkRequirements();
                 }
                 break;
             case QUEST_TYPES.COLLECT:
                 if (data.itemId === this.progress.targetId) {
                     this.progress.collected = (this.progress.collected || 0) + 1;
-                    return this.checkCompletion();
+                    return this.checkRequirements();
                 }
                 break;
             case QUEST_TYPES.LEVEL:
                 if (data.level && data.level >= this.progress.requiredLevel) {
                     this.progress.currentLevel = data.level;
-                    return this.checkCompletion();
+                    return this.checkRequirements();
                 }
                 break;
         }
         return false;
     }
     
-    checkCompletion() {
+    // 仅判断是否达标（不修改状态，由任务系统统一完成+发奖）
+    checkRequirements() {
         switch (this.type) {
             case QUEST_TYPES.KILL:
-                if ((this.progress.kills || 0) >= (this.progress.requiredKills || 0)) {
-                    this.complete();
-                    return true;
-                }
-                break;
+                return (this.progress.kills || 0) >= (this.progress.requiredKills || 0);
             case QUEST_TYPES.COLLECT:
-                if ((this.progress.collected || 0) >= (this.progress.requiredCount || 0)) {
-                    this.complete();
-                    return true;
-                }
-                break;
+                return (this.progress.collected || 0) >= (this.progress.requiredCount || 0);
             case QUEST_TYPES.LEVEL:
-                if ((this.progress.currentLevel || 0) >= (this.progress.requiredLevel || 0)) {
-                    this.complete();
-                    return true;
-                }
-                break;
+                return (this.progress.currentLevel || 0) >= (this.progress.requiredLevel || 0);
         }
         return false;
     }
@@ -281,7 +270,7 @@ const QUESTS = {
         '将你的等级提升到20级，成为真正的强者。',
         QUEST_TYPES.LEVEL,
         { targetLevel: 20 },
-        { exp: 500, gold: 300, items: [{ id: 'dragon', count: 1 }] },
+        { exp: 500, gold: 300, items: [{ id: 'dragon_slayer', count: 1 }] },
         "大师：只有最强的战士才能达到20级，加油！",
         "大师：你已经超越了我，成为真正的强者！",
         "大师：你的修炼之路还很漫长..."
@@ -289,9 +278,10 @@ const QUESTS = {
 };
 
 class QuestSystem {
-    constructor(player, inventory) {
+    constructor(player, inventory, goldRewardFn = null) {
         this.player = player;
         this.inventory = inventory;
+        this.goldRewardFn = goldRewardFn; // 金币奖励回调 (gold) => void
         this.quests = {};
         this.activeQuests = [];
         this.completedQuests = [];
@@ -343,15 +333,19 @@ class QuestSystem {
     
     updateQuestProgress(data) {
         const activeQuests = this.getActiveQuests();
-        let completedQuests = [];
+        const results = [];
         
         for (const quest of activeQuests) {
             if (quest.updateProgress(data)) {
-                completedQuests.push(quest);
+                // 自动完成并发放奖励
+                const result = this.completeQuest(quest.id);
+                if (result) {
+                    results.push(result);
+                }
             }
         }
         
-        return completedQuests;
+        return results;
     }
     
     completeQuest(questId) {
@@ -360,21 +354,22 @@ class QuestSystem {
             quest.complete();
             
             // 给予奖励
-            this.giveQuestRewards(quest);
+            const levelUp = this.giveQuestRewards(quest);
             
-            return true;
+            return { quest, levelUp, rewards: quest.rewards };
         }
-        return false;
+        return null;
     }
     
     giveQuestRewards(quest) {
+        let levelUp = false;
+        
         if (quest.rewards.exp) {
-            this.player.gainExp(quest.rewards.exp);
+            levelUp = this.player.gainExp(quest.rewards.exp) || levelUp;
         }
         
-        if (quest.rewards.gold) {
-            // 这里需要访问游戏状态的gold
-            // 会在GameState中处理
+        if (quest.rewards.gold && this.goldRewardFn) {
+            this.goldRewardFn(quest.rewards.gold);
         }
         
         if (quest.rewards.items) {
@@ -382,6 +377,8 @@ class QuestSystem {
                 this.inventory.addItem(itemReward.id, itemReward.count);
             }
         }
+        
+        return levelUp;
     }
     
     getQuestById(questId) {

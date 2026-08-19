@@ -1,5 +1,13 @@
 # 幻想世界 RPG - Fantasy World RPG
 
+![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-已部署-brightgreen?style=flat-square)
+![GitHub license](https://img.shields.io/github/license/xeraph627/AI-simple-RPG?style=flat-square)
+![GitHub repo size](https://img.shields.io/github/repo-size/xeraph627/AI-simple-RPG?style=flat-square)
+
+> 🕹️ **在线游玩**：<https://xeraph627.github.io/AI-simple-RPG/>
+>
+> 📦 **源码仓库**：<https://github.com/xeraph627/AI-simple-RPG>
+
 一个纯前端实现的简单网页 RPG 小游戏，完全使用 AI 开发。(包括这份自述文件)
 
 ## 已实现功能
@@ -21,7 +29,23 @@
 
 ## 如何运行
 
-直接用浏览器打开 `index.html` 即可，无需服务器。
+**🕹️ 在线游玩（推荐）**
+
+直接访问 GitHub Pages 部署的页面：
+
+<https://xeraph627.github.io/AI-simple-RPG/>
+
+**💻 本地运行**
+
+克隆仓库后用浏览器打开 `index.html` 即可，无需服务器：
+
+```bash
+git clone https://github.com/xeraph627/AI-simple-RPG.git
+cd AI-simple-RPG
+# 直接用浏览器打开 index.html
+```
+
+> 提示：存档保存在浏览器 localStorage（自动保存，也可手动导出/导入本地 JSON 文件），线上与本地运行的存档互不干扰。
 
 ## 技术栈
 

@@ -592,6 +592,7 @@ class BattleSystem {
         this.battleLog = [];
         this.turn = 0;
         this.skillCooldowns = {}; // { skillId: 剩余冷却回合 }
+        this.onEnemyDefeated = null; // 敌人被击败回调（由GameState注入，用于剧情触发）
     }
     
     startBattle(enemyId) {
@@ -763,6 +764,11 @@ class BattleSystem {
         // 可能掉落物品
         const drops = this.tryDropItems();
         
+        // 通知GameState检查剧情触发（首次击败恶魔播放结局）
+        if (typeof this.onEnemyDefeated === 'function') {
+            this.onEnemyDefeated(enemyId);
+        }
+        
         this.endBattle();
         return { result: 'win', exp: expGain, gold: goldGain, drops, levelUp: leveledUp, enemyId };
     }
@@ -864,6 +870,8 @@ class GameState {
         this.player = new Player();
         this.inventory = new Inventory();
         this.battleSystem = new BattleSystem(this.player, this.inventory);
+        // 敌人被击败时检查剧情触发（首次击败恶魔播放结局）
+        this.battleSystem.onEnemyDefeated = (enemyId) => this._checkStoryTriggers('enemy', { enemyId });
         this.gold = 0;
         this.currentScene = 'world'; // world, battle, inventory, etc.
         
@@ -872,7 +880,14 @@ class GameState {
         // 升级时完成的任务结果暂存（由 onEnemyDefeated 统一返回给UI）
         this.pendingQuestResults = [];
         
-        // 升级回调：推进等级类任务进度
+        // 剧情系统状态（已播放场景，持久化到存档）
+        this.playedStoryScenes = [];
+        // 已触发过但尚未观看的剧情（防止每次升级重复触发；不持久化）
+        this.storyTriggeredScenes = [];
+        // 剧情触发回调（由UI注入，收到场景id后播放剧情）
+        this.onStoryTrigger = null;
+        
+        // 升级回调：推进等级类任务进度 + 检查剧情触发
         this.player.onLevelUp = (level) => this._handleLevelUp(level);
         
         // 初始化物品栏
@@ -1087,6 +1102,76 @@ class GameState {
     _handleLevelUp(level) {
         const results = this.ensureQuestSystem().updateQuestProgress({ level });
         this.pendingQuestResults.push(...results.filter(Boolean));
+        
+        // 检查剧情触发（等级达10/20播放对应章节）
+        this._checkStoryTriggers('level', { level });
+    }
+    
+    // ==================== 剧情系统 ====================
+    
+    /** 是否已播放过某剧情场景 */
+    hasPlayedStory(sceneId) {
+        return this.playedStoryScenes.includes(sceneId);
+    }
+    
+    /** 标记剧情已播放 */
+    markStoryPlayed(sceneId) {
+        if (!this.hasPlayedStory(sceneId)) {
+            this.playedStoryScenes.push(sceneId);
+        }
+    }
+    
+    /**
+     * 剧情完成：标记已播放并发放奖励
+     * @param {string} sceneId 剧情场景id
+     * @returns {{scene: Object|null, levelUp: boolean}}
+     */
+    completeStory(sceneId) {
+        this.markStoryPlayed(sceneId);
+        
+        // 剧情数据在 story.js 中定义（延迟引用，避免加载顺序问题）
+        const scene = (typeof STORY_SCENES !== 'undefined') ? STORY_SCENES[sceneId] : null;
+        let levelUp = false;
+        
+        if (scene && scene.rewards) {
+            if (scene.rewards.exp) {
+                levelUp = this.player.gainExp(scene.rewards.exp) || levelUp;
+            }
+            if (scene.rewards.gold) {
+                this.addGold(scene.rewards.gold);
+            }
+            if (scene.rewards.items) {
+                for (const reward of scene.rewards.items) {
+                    this.inventory.addItem(reward.id, reward.count);
+                }
+            }
+        }
+        
+        return { scene, levelUp };
+    }
+    
+    /**
+     * 检查剧情触发条件（通过 onStoryTrigger 回调通知UI播放）
+     * 每个场景只在未播放且未触发过时触发一次，防止升级时重复触发
+     * @param {string} reason 'level' | 'enemy'
+     * @param {Object} data { level } 或 { enemyId }
+     */
+    _checkStoryTriggers(reason, data) {
+        if (!this.onStoryTrigger) return;
+        
+        const tryTrigger = (sceneId) => {
+            if (!this.hasPlayedStory(sceneId) && !this.storyTriggeredScenes.includes(sceneId)) {
+                this.storyTriggeredScenes.push(sceneId);
+                this.onStoryTrigger(sceneId);
+            }
+        };
+        
+        if (reason === 'level') {
+            if (data.level >= 10) tryTrigger('journey');
+            if (data.level >= 20) tryTrigger('awakening');
+        } else if (reason === 'enemy' && data.enemyId === 'demon') {
+            tryTrigger('epilogue');
+        }
     }
     
     /** 玩家战败处理：复活至30%生命值，并损失10%金币 */
@@ -1164,7 +1249,8 @@ class GameState {
                 stats: { ...slot.item.stats }
             } : null),
             gold: this.gold,
-            quests: this.ensureQuestSystem().saveQuests()
+            quests: this.ensureQuestSystem().saveQuests(),
+            story: this.playedStoryScenes
         };
     }
     
@@ -1233,6 +1319,11 @@ class GameState {
         }
         
         this.battleSystem = new BattleSystem(this.player, this.inventory);
+        this.battleSystem.onEnemyDefeated = (enemyId) => this._checkStoryTriggers('enemy', { enemyId });
+        
+        // 恢复剧情播放记录（旧存档无该字段时默认为空）；触发标记为瞬态，重置
+        this.playedStoryScenes = Array.isArray(saveData.story) ? saveData.story : [];
+        this.storyTriggeredScenes = [];
         
         // 重建任务系统并恢复任务进度
         this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));

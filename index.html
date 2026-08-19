@@ -1292,6 +1292,12 @@
         
         .story-menu-item.locked {
             opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .story-menu-item.locked:hover {
+            border-color: #3a3f5a;
+            background: rgba(0, 0, 0, 0.25);
         }
         
         @media (max-width: 600px) {
@@ -2611,7 +2617,7 @@
             finishStory();
         }
         
-        // 剧情结束：关闭遮罩、发奖励、记录已播放
+        // 剧情结束：关闭遮罩、发奖励（仅首次）、记录已播放
         function finishStory() {
             if (storyTypingTimer) clearInterval(storyTypingTimer);
             storyTypingTimer = null;
@@ -2622,27 +2628,31 @@
             storyCurrentScene = null;
             if (!scene) return;
             
-            // 标记已播放并发放奖励
+            // 标记已播放并发放奖励（已播放过的场景不重复发奖）
             const result = game.completeStory(scene.id);
             
-            let msg = `剧情完成：${scene.title}`;
-            const rewards = scene.rewards;
-            if (rewards) {
-                const parts = [];
-                if (rewards.gold) parts.push(`金币+${rewards.gold}`);
-                if (rewards.exp) parts.push(`经验+${rewards.exp}`);
-                if (rewards.items) {
-                    rewards.items.forEach(r => {
-                        const item = window.RPG.ITEMS[r.id];
-                        parts.push(`${item ? item.icon : ''}${item ? item.name : r.id}×${r.count}`);
-                    });
+            if (result.replayed) {
+                showNotification(`已回看剧情：${scene.title}（不重复发放奖励）`, 'info');
+            } else {
+                let msg = `剧情完成：${scene.title}`;
+                const rewards = scene.rewards;
+                if (rewards) {
+                    const parts = [];
+                    if (rewards.gold) parts.push(`金币+${rewards.gold}`);
+                    if (rewards.exp) parts.push(`经验+${rewards.exp}`);
+                    if (rewards.items) {
+                        rewards.items.forEach(r => {
+                            const item = window.RPG.ITEMS[r.id];
+                            parts.push(`${item ? item.icon : ''}${item ? item.name : r.id}×${r.count}`);
+                        });
+                    }
+                    msg += `（${parts.join('，')}）`;
                 }
-                msg += `（${parts.join('，')}）`;
-            }
-            showNotification(msg, 'win');
-            
-            if (result.levelUp) {
-                setTimeout(() => showLevelUpNotification(), 600);
+                showNotification(msg, 'win');
+                
+                if (result.levelUp) {
+                    setTimeout(() => showLevelUpNotification(), 600);
+                }
             }
             
             refreshAllUI();
@@ -2664,10 +2674,20 @@
                         <div class="story-menu-desc">${scene.description}</div>
                     </div>
                 `;
-                item.onclick = () => {
-                    closeStoryMenu();
-                    playStory(id);
-                };
+                
+                if (played) {
+                    item.onclick = () => {
+                        closeStoryMenu();
+                        playStory(id);
+                    };
+                } else {
+                    // 未解锁的剧情不可播放，给出提示
+                    item.title = '该剧情尚未解锁';
+                    item.onclick = () => {
+                        showNotification('该剧情尚未解锁，继续冒险解锁吧！', 'info');
+                    };
+                }
+                
                 list.appendChild(item);
             }
             

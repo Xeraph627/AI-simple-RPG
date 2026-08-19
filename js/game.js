@@ -1123,17 +1123,20 @@ class GameState {
     
     /**
      * 剧情完成：标记已播放并发放奖励
+     * 已播放过的场景（回顾重播）不重复发放奖励
      * @param {string} sceneId 剧情场景id
-     * @returns {{scene: Object|null, levelUp: boolean}}
+     * @returns {{scene: Object|null, levelUp: boolean, replayed: boolean}}
      */
     completeStory(sceneId) {
+        const alreadyPlayed = this.hasPlayedStory(sceneId);
         this.markStoryPlayed(sceneId);
         
         // 剧情数据在 story.js 中定义（延迟引用，避免加载顺序问题）
         const scene = (typeof STORY_SCENES !== 'undefined') ? STORY_SCENES[sceneId] : null;
         let levelUp = false;
         
-        if (scene && scene.rewards) {
+        // 仅首次完成时发放奖励，回顾重播不重复发放
+        if (!alreadyPlayed && scene && scene.rewards) {
             if (scene.rewards.exp) {
                 levelUp = this.player.gainExp(scene.rewards.exp) || levelUp;
             }
@@ -1147,7 +1150,7 @@ class GameState {
             }
         }
         
-        return { scene, levelUp };
+        return { scene, levelUp, replayed: alreadyPlayed };
     }
     
     /**

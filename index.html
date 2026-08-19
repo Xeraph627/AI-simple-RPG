@@ -1365,6 +1365,66 @@
             justify-content: flex-end;
         }
         
+        /* 成就面板 */
+        .achievement-list {
+            max-height: 380px;
+            overflow-y: auto;
+            margin-bottom: 16px;
+        }
+        
+        .achievement-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid #3a3f5a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+        }
+        
+        .achievement-item.unlocked {
+            border-color: rgba(241, 196, 15, 0.5);
+            background: rgba(241, 196, 15, 0.08);
+        }
+        
+        .achievement-item.locked {
+            opacity: 0.6;
+        }
+        
+        .achievement-icon {
+            font-size: 26px;
+            width: 40px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        
+        .achievement-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 2px;
+        }
+        
+        .achievement-item.unlocked .achievement-name {
+            color: #f1c40f;
+        }
+        
+        .achievement-desc {
+            font-size: 11px;
+            color: #8a93b4;
+        }
+        
+        .achievement-progress {
+            font-size: 11px;
+            color: #e67e22;
+        }
+        
+        .achievement-reward {
+            font-size: 11px;
+            color: #2ecc71;
+        }
+        
         /* 操作说明 */
         .help-content {
             margin-bottom: 16px;
@@ -1516,6 +1576,7 @@
             </div>
             <div class="top-actions">
                 <button class="top-action-btn" onclick="openStoryMenu()" title="回顾已解锁的剧情">📖 剧情</button>
+                <button class="top-action-btn" onclick="openAchievementMenu()" title="查看成就">🏆 成就</button>
                 <button class="top-action-btn" onclick="openHelp()" title="查看键盘操作说明">⌨️ 操作</button>
                 <button class="top-action-btn" onclick="saveGame()" title="保存到浏览器本地存储">💾 保存</button>
                 <button class="top-action-btn" onclick="loadGame()" title="从浏览器本地存储读取">📂 读取</button>
@@ -1800,10 +1861,19 @@
         </div>
     </div>
     
+    <!-- 成就面板 -->
+    <div class="overlay" id="achievementOverlay" onclick="closeAchievementMenu()"></div>
+    <div class="story-menu" id="achievementPanel">
+        <div class="story-menu-title">🏆 成就</div>
+        <div class="achievement-list" id="achievementList"></div>
+        <button class="detail-button" onclick="closeAchievementMenu()">关闭</button>
+    </div>
+    
     <!-- 游戏脚本 -->
     <script src="js/game.js"></script>
     <script src="js/quests.js"></script>
     <script src="js/story.js"></script>
+    <script src="js/achievements.js"></script>
     <script>
         // ==================== 游戏初始化 ====================
         const game = window.RPG.gameState;
@@ -2215,6 +2285,101 @@
             updateEquipmentUI();
             updateCraftUI();
             updateQuestUI();
+            handlePendingAchievements();
+        }
+        
+        // ==================== 成就系统 UI ====================
+        
+        // 处理待通知的成就解锁（弹通知 + 写消息区）
+        function handlePendingAchievements() {
+            const pending = game.getPendingAchievements();
+            if (!pending || !pending.length) return;
+            
+            pending.forEach(ach => {
+                const parts = [];
+                if (ach.rewards) {
+                    if (ach.rewards.gold) parts.push(`金币+${ach.rewards.gold}`);
+                    if (ach.rewards.exp) parts.push(`经验+${ach.rewards.exp}`);
+                    if (ach.rewards.items) {
+                        ach.rewards.items.forEach(r => {
+                            const item = window.RPG.ITEMS[r.id];
+                            parts.push(`${item ? item.icon : ''}${item ? item.name : r.id}×${r.count}`);
+                        });
+                    }
+                }
+                const rewardText = parts.length ? `（${parts.join('，')}）` : '';
+                showNotification(`🏆 成就解锁：${ach.name}${rewardText}`, 'win');
+                addMessage(`🏆 成就解锁：${ach.name} - ${ach.desc}${rewardText}`, 'win');
+            });
+            
+            // 若成就面板已打开则刷新
+            if (document.getElementById('achievementPanel').classList.contains('active')) {
+                updateAchievementUI();
+            }
+        }
+        
+        // 打开成就面板
+        function openAchievementMenu() {
+            updateAchievementUI();
+            document.getElementById('achievementOverlay').classList.add('active');
+            document.getElementById('achievementPanel').classList.add('active');
+        }
+        
+        function closeAchievementMenu() {
+            document.getElementById('achievementOverlay').classList.remove('active');
+            document.getElementById('achievementPanel').classList.remove('active');
+        }
+        
+        // 渲染成就列表
+        function updateAchievementUI() {
+            const list = document.getElementById('achievementList');
+            if (!list) return;
+            list.innerHTML = '';
+            
+            const achSystem = game.getAchievementSystem();
+            const all = achSystem.getAll();
+            const unlocked = all.filter(a => achSystem.isUnlocked(a.id));
+            const locked = all.filter(a => !achSystem.isUnlocked(a.id));
+            
+            const buildItem = (ach, isUnlocked) => {
+                const item = document.createElement('div');
+                item.className = `achievement-item ${isUnlocked ? 'unlocked' : 'locked'}`;
+                
+                const progressText = achSystem.getProgressText(ach);
+                let rewardText = '';
+                if (ach.rewards) {
+                    const parts = [];
+                    if (ach.rewards.gold) parts.push(`金币+${ach.rewards.gold}`);
+                    if (ach.rewards.exp) parts.push(`经验+${ach.rewards.exp}`);
+                    if (parts.length) rewardText = `奖励：${parts.join('，')}`;
+                }
+                
+                item.innerHTML = `
+                    <span class="achievement-icon">${isUnlocked ? ach.icon : '🔒'}</span>
+                    <div>
+                        <div class="achievement-name">${ach.name} ${isUnlocked ? '✅' : ''}</div>
+                        <div class="achievement-desc">${ach.desc}</div>
+                        ${progressText ? `<div class="achievement-progress">${progressText}</div>` : ''}
+                        ${rewardText ? `<div class="achievement-reward">${rewardText}</div>` : ''}
+                    </div>
+                `;
+                return item;
+            };
+            
+            if (unlocked.length) {
+                const title = document.createElement('div');
+                title.className = 'quest-section-title';
+                title.textContent = `✅ 已解锁 (${unlocked.length}/${all.length})`;
+                list.appendChild(title);
+                unlocked.forEach(a => list.appendChild(buildItem(a, true)));
+            }
+            if (locked.length) {
+                const title = document.createElement('div');
+                title.className = 'quest-section-title';
+                title.textContent = `🔒 未解锁 (${locked.length})`;
+                list.appendChild(title);
+                locked.forEach(a => list.appendChild(buildItem(a, false)));
+            }
         }
         
         // 关闭物品详情
@@ -2640,7 +2805,10 @@
             
             const progress = document.createElement('div');
             progress.className = 'quest-progress';
-            progress.textContent = quest.getProgressText();
+            // 未接取的任务显示目标，已接取显示进度
+            progress.textContent = (quest.status === window.RPG.QUEST_STATUS.IN_PROGRESS)
+                ? quest.getProgressText()
+                : quest.getObjectiveText();
             
             card.appendChild(header);
             card.appendChild(desc);
@@ -2704,7 +2872,9 @@
                 quest.canAccept(game.getPlayer().level) && !cooldown.active;
             
             let html = `<div class="quest-detail-row">${quest.description}</div>`;
-            html += `<div class="quest-detail-row"><b>进度：</b>${quest.getProgressText() || '—'}</div>`;
+            // 未接取显示目标，已接取显示进度
+            const isActive = quest.status === window.RPG.QUEST_STATUS.IN_PROGRESS;
+            html += `<div class="quest-detail-row"><b>${isActive ? '进度：' : '目标：'}</b>${isActive ? (quest.getProgressText() || '—') : quest.getObjectiveText()}</div>`;
             
             // 奖励明细（含随机范围）
             const rewardText = quest.getRewardText();

@@ -887,6 +887,11 @@ class GameState {
         // 剧情触发回调（由UI注入，收到场景id后播放剧情）
         this.onStoryTrigger = null;
         
+        // 成就系统（延迟初始化，依赖 achievements.js）
+        this.achievementSystem = null;
+        // 新解锁成就暂存（由UI统一展示）
+        this.pendingAchievements = [];
+        
         // 升级回调：推进等级类任务进度 + 检查剧情触发
         this.player.onLevelUp = (level) => this._handleLevelUp(level);
         
@@ -1006,6 +1011,9 @@ class GameState {
             // 若强化的是已装备物品，立即刷新角色属性
             this.player.calculateStats();
             message = `✨ 强化成功！${item.name} 提升至 +${item.enhanceLevel}`;
+            
+            // 强化成就检查（如强化至+5）
+            this._queueAchievementResults(this.ensureAchievementSystem().notifyGeneral());
         } else {
             message = `💔 强化失败！${item.name} 保持 +${item.enhanceLevel}（损失 ${cost.stardust} 星尘、${cost.gold} 金币）`;
         }
@@ -1044,6 +1052,10 @@ class GameState {
         
         this.inventory.addItem(recipe.resultItemId, 1);
         
+        // 制作成就检查（制作件数 + 物品成就）
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyCraft());
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyItem());
+        
         return { success: true, message: `⚒️ 制作成功：${recipe.name}` };
     }
     
@@ -1067,10 +1079,42 @@ class GameState {
     ensureQuestSystem() {
         if (!this.questSystem) {
             this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
-            // 等级任务自动接取
             this.questSystem.autoAcceptLevelQuests();
         }
         return this.questSystem;
+    }
+    
+    // ==================== 成就系统 ====================
+    
+    /** 确保成就系统已创建（achievements.js 加载完成后才能实例化） */
+    ensureAchievementSystem() {
+        if (!this.achievementSystem) {
+            this.achievementSystem = new AchievementSystem(
+                this.player,
+                this.inventory,
+                (gold) => this.addGold(gold),
+                () => this.gold
+            );
+        }
+        return this.achievementSystem;
+    }
+    
+    getAchievementSystem() {
+        return this.ensureAchievementSystem();
+    }
+    
+    /** 成就检查结果入队（供UI统一展示解锁通知） */
+    _queueAchievementResults(results) {
+        if (results && results.length) {
+            this.pendingAchievements.push(...results);
+        }
+    }
+    
+    /** 获取并清空待通知的成就 */
+    getPendingAchievements() {
+        const pending = [...this.pendingAchievements];
+        this.pendingAchievements = [];
+        return pending;
     }
     
     acceptQuest(questId) {
@@ -1100,15 +1144,26 @@ class GameState {
             results.push(...this.ensureQuestSystem().updateQuestProgress({ itemId }));
         }
         
+        // 成就检查：战斗场次/击败敌人/掉落物品/掉落星尘
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyBattle(enemyId));
+        const stardustDropped = drops.filter(id => id === 'stardust').length;
+        if (stardustDropped > 0) {
+            this._queueAchievementResults(this.ensureAchievementSystem().notifyStardust(stardustDropped));
+        }
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyItem());
+        
         return results.filter(Boolean);
     }
     
-    /** 玩家升级回调：自动接取等级任务、推进任务进度，完成结果暂存待UI取用 */
+    /** 玩家升级回调：推进任务进度、成就与剧情检查 */
     _handleLevelUp(level) {
         const qs = this.ensureQuestSystem();
         qs.autoAcceptLevelQuests();
         const results = qs.updateQuestProgress({ level });
         this.pendingQuestResults.push(...results.filter(Boolean));
+        
+        // 等级成就检查
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyGeneral());
         
         // 检查剧情触发（等级达10/20播放对应章节）
         this._checkStoryTriggers('level', { level });
@@ -1156,6 +1211,10 @@ class GameState {
                 }
             }
         }
+        
+        // 剧情成就检查（完成章节 + 剧情奖励物品）
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyStory(sceneId));
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyItem());
         
         return { scene, levelUp, replayed: alreadyPlayed };
     }
@@ -1218,6 +1277,9 @@ class GameState {
         this.inventory.removeItem(slotIndex, 1);
         this.inventory.addItem('stardust', stardustGain);
         
+        // 拆解星尘计入累计（星尘成就）
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyStardust(stardustGain));
+        
         return {
             success: true,
             message: `🔨 已拆解${item.name}，获得 ${stardustGain} 星尘（消耗 ${goldCost} 金币）`,
@@ -1228,6 +1290,8 @@ class GameState {
     
     addGold(amount) {
         this.gold += amount;
+        // 金币成就检查（解锁奖励可能再次加金币，成就系统幂等，安全）
+        this._queueAchievementResults(this.ensureAchievementSystem().notifyGeneral());
         return this.gold;
     }
     
@@ -1260,7 +1324,8 @@ class GameState {
             } : null),
             gold: this.gold,
             quests: this.ensureQuestSystem().saveQuests(),
-            story: this.playedStoryScenes
+            story: this.playedStoryScenes,
+            achievements: this.ensureAchievementSystem().saveAchievements()
         };
     }
     
@@ -1338,8 +1403,18 @@ class GameState {
         // 重建任务系统并恢复任务进度
         this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
         this.questSystem.loadQuests(saveData.quests);
-        // 等级任务自动接取
         this.questSystem.autoAcceptLevelQuests();
+        
+        // 重建成就系统并恢复解锁状态
+        this.achievementSystem = new AchievementSystem(
+            this.player, this.inventory,
+            (gold) => this.addGold(gold),
+            () => this.gold
+        );
+        this.achievementSystem.loadAchievements(saveData.achievements);
+        // 检查当前状态是否满足未解锁成就（如读档时等级已达标）
+        this.pendingAchievements = [];
+        this._queueAchievementResults(this.achievementSystem.checkAll());
         
         return true;
     }

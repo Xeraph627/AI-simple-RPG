@@ -180,7 +180,7 @@ class Quest {
     }
     
     /**
-     * 奖励文本列表（含随机范围信息）
+     * 奖励文本列表（含随机范围信息；图标/名称从 ITEMS 查询）
      * @returns {string[]}
      */
     getRewardText() {
@@ -193,16 +193,40 @@ class Quest {
         }
         if (this.rewards.items) {
             this.rewards.items.forEach(item => {
+                const def = (typeof ITEMS !== 'undefined') ? ITEMS[item.id] : null;
+                const icon = def ? def.icon : '🎁';
+                const name = def ? def.name : item.id;
                 if (this.rewardRange) {
                     const min = this.rewardRange.min || 1;
                     const max = this.rewardRange.max || min;
-                    rewards.push(`${item.icon}${item.name} ×${min}-${max}（随机）`);
+                    rewards.push(`${icon}${name} ×${min}-${max}（随机）`);
                 } else {
-                    rewards.push(`${item.icon}${item.name} ×${item.count}`);
+                    rewards.push(`${icon}${name} ×${item.count}`);
                 }
             });
         }
         return rewards;
+    }
+    
+    /**
+     * 任务目标文本（未接取时展示，从 requirements 生成）
+     * @returns {string}
+     */
+    getObjectiveText() {
+        switch (this.type) {
+            case QUEST_TYPES.KILL: {
+                const enemy = (typeof ENEMIES !== 'undefined') ? ENEMIES[this.requirements.targetId] : null;
+                return `目标：击杀 ${this.requirements.targetCount || 0} 只${enemy ? enemy.name : (this.requirements.targetId || '敌人')}`;
+            }
+            case QUEST_TYPES.COLLECT: {
+                const item = (typeof ITEMS !== 'undefined') ? ITEMS[this.requirements.targetId] : null;
+                return `目标：收集 ${this.requirements.targetCount || 0} 个${item ? item.name : (this.requirements.targetId || '物品')}`;
+            }
+            case QUEST_TYPES.LEVEL:
+                return `目标：达到 ${this.requirements.targetLevel || 0} 级`;
+            default:
+                return this.description;
+        }
     }
 }
 
@@ -269,31 +293,6 @@ const QUESTS = {
         "国王：传说中的幼年龙出现在我们的领地，请击败它！",
         "国王：你是真正的英雄！王国将永远记住你的功绩。",
         "国王：幼年龙仍然在威胁着我们的王国..."
-    ),
-    
-    // 等级任务
-    reach_level_10: new Quest(
-        'reach_level_10',
-        '达到10级',
-        '将你的等级提升到10级，证明你的实力。',
-        QUEST_TYPES.LEVEL,
-        { targetLevel: 10 },
-        { exp: 200, gold: 100, items: [{ id: 'greater_health_potion', count: 3 }] },
-        "导师：继续努力修炼，达到10级后来找我。",
-        "导师：你已经成长为一名优秀的冒险者！",
-        "导师：你还需要更多的修炼..."
-    ),
-    
-    reach_level_20: new Quest(
-        'reach_level_20',
-        '达到20级',
-        '将你的等级提升到20级，成为真正的强者。',
-        QUEST_TYPES.LEVEL,
-        { targetLevel: 20 },
-        { exp: 500, gold: 300, items: [{ id: 'dragon_slayer', count: 1 }] },
-        "大师：只有最强的战士才能达到20级，加油！",
-        "大师：你已经超越了我，成为真正的强者！",
-        "大师：你的修炼之路还很漫长..."
     ),
     
     // ==================== 日常任务（可重复完成 + 冷却 + 随机奖励） ====================
@@ -493,15 +492,9 @@ class QuestSystem {
         return false;
     }
     
-    /** 自动接取等级任务（达标自动激活，由GameState在初始化/读档/升级时调用） */
+    /** 自动接取等级任务（等级任务已由成就系统替代，此方法保留兼容） */
     autoAcceptLevelQuests() {
-        for (const quest of Object.values(this.quests)) {
-            if (quest.type === QUEST_TYPES.LEVEL &&
-                quest.status === QUEST_STATUS.NOT_STARTED &&
-                quest.canAccept(this.player.level)) {
-                this.acceptQuest(quest.id);
-            }
-        }
+        // 等级任务已移除，保留空实现以兼容旧存档/旧调用
     }
     
     updateQuestProgress(data) {

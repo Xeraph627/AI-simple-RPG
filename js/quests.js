@@ -86,7 +86,8 @@ class Quest {
                 }
                 break;
             case QUEST_TYPES.LEVEL:
-                if (data.level && data.level >= this.progress.requiredLevel) {
+                if (data.level) {
+                    // 无论是否达标都记录当前等级（进度实时更新）
                     this.progress.currentLevel = data.level;
                     return this.checkRequirements();
                 }
@@ -326,6 +327,11 @@ class QuestSystem {
     acceptQuest(questId) {
         const quest = this.quests[questId];
         if (quest && quest.accept()) {
+            // 等级任务：初始进度设为玩家当前等级，已达标则立即完成
+            if (quest.type === QUEST_TYPES.LEVEL) {
+                quest.progress.currentLevel = this.player.level;
+                quest.updateProgress({ level: this.player.level });
+            }
             return true;
         }
         return false;

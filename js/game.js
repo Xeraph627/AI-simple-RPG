@@ -54,6 +54,8 @@ class Player {
             critDamage: 0
         };
         
+        this.onLevelUp = null; // 升级回调（由 GameState 注入）
+        
         this.calculateStats();
     }
     
@@ -158,6 +160,11 @@ class Player {
         this.attributes.luck += 0.5;
         
         this.calculateStats();
+        
+        // 升级回调（通知任务系统等）
+        if (typeof this.onLevelUp === 'function') {
+            this.onLevelUp(this.level);
+        }
     }
     
     heal(amount) {
@@ -179,12 +186,13 @@ class Player {
         return (this.health / this.maxHealth) * 100;
     }
     
+    /**
+     * 经验百分比（当前等级内已获经验 / 当前等级所需经验）
+     * exp 的语义为「当前等级内已获得的经验」，升级时减去所需值
+     */
     getExpPercent() {
-        const currentLevelExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.level - 1));
-        const nextLevelExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.level));
-        const expInCurrentLevel = this.exp - currentLevelExp;
-        const expNeeded = nextLevelExp - currentLevelExp;
-        return (expInCurrentLevel / expNeeded) * 100;
+        const requiredExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.level - 1));
+        return Math.min(100, (this.exp / requiredExp) * 100);
     }
 }
 
@@ -861,6 +869,11 @@ class GameState {
         
         // 任务系统延迟初始化（依赖 quests.js，加载后再创建）
         this.questSystem = null;
+        // 升级时完成的任务结果暂存（由 onEnemyDefeated 统一返回给UI）
+        this.pendingQuestResults = [];
+        
+        // 升级回调：推进等级类任务进度
+        this.player.onLevelUp = (level) => this._handleLevelUp(level);
         
         // 初始化物品栏
         this.initializeInventory();
@@ -1052,13 +1065,15 @@ class GameState {
     }
     
     /**
-     * 敌人被击败后的任务联动（击杀任务 + 收集掉落任务）
+     * 敌人被击败后的任务联动（击杀任务 + 收集掉落任务 + 暂存的升级任务结果）
      * @param {string} enemyId 被击败的敌人id
      * @param {string[]} drops 掉落的物品id列表
      * @returns {Array} 完成的任务结果列表
      */
     onEnemyDefeated(enemyId, drops = []) {
-        const results = [];
+        const results = [...this.pendingQuestResults];
+        this.pendingQuestResults = [];
+        
         results.push(...this.ensureQuestSystem().updateQuestProgress({ enemyId }));
         
         for (const itemId of drops) {
@@ -1066,6 +1081,12 @@ class GameState {
         }
         
         return results.filter(Boolean);
+    }
+    
+    /** 玩家升级回调：推进等级类任务，完成结果暂存待UI取用 */
+    _handleLevelUp(level) {
+        const results = this.ensureQuestSystem().updateQuestProgress({ level });
+        this.pendingQuestResults.push(...results.filter(Boolean));
     }
     
     /** 玩家战败处理：复活至30%生命值，并损失10%金币 */
@@ -1158,6 +1179,20 @@ class GameState {
         this.player.health = playerData.health || this.player.health;
         this.player.maxHealth = playerData.maxHealth || this.player.maxHealth;
         this.player.attributes = playerData.attributes || this.player.attributes;
+        
+        // 规范化经验：兼容旧存档的「累计经验」语义（升级时禁用回调，避免任务系统未重建时误触发）
+        this.player.onLevelUp = null;
+        while (true) {
+            const requiredExp = Math.floor(GAME_CONFIG.levelUpExp * Math.pow(GAME_CONFIG.expGrowthRate, this.player.level - 1));
+            if (this.player.exp >= requiredExp) {
+                this.player.exp -= requiredExp;
+                this.player.applyLevelUp();
+            } else {
+                break;
+            }
+        }
+        this.player.onLevelUp = (level) => this._handleLevelUp(level);
+        this.pendingQuestResults = [];
         
         // 重建装备栏（恢复强化等级与属性）
         this.player.equipment = { weapon: null, armor: null, accessory: null };

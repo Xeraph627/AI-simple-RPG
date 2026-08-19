@@ -1003,6 +1003,108 @@
             }
         }
         
+        /* 消息记录区（右下角固定，系统消息+战斗反馈） */
+        .message-log {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 340px;
+            background: rgba(18, 22, 38, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            z-index: 900;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(8px);
+        }
+        
+        .message-log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 13px;
+            font-weight: bold;
+            color: #b0b7d0;
+        }
+        
+        .message-log-body {
+            overflow-y: auto;
+            padding: 8px 12px;
+            max-height: 320px;
+            font-size: 12px;
+        }
+        
+        .msg-entry {
+            padding: 4px 0;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+            color: #b0b7d0;
+            line-height: 1.5;
+        }
+        
+        .msg-entry:last-child {
+            border-bottom: none;
+        }
+        
+        .msg-damage { color: #e74c3c; }
+        .msg-heal { color: #2ecc71; }
+        .msg-crit { color: #f1c40f; font-weight: bold; }
+        .msg-win { color: #2ecc71; font-weight: bold; }
+        .msg-lose { color: #e74c3c; font-weight: bold; }
+        .msg-info { color: #b0b7d0; }
+        
+        .msg-clear-btn {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #8a93b4;
+            border-radius: 6px;
+            padding: 2px 10px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .msg-clear-btn:hover {
+            color: #fff;
+            border-color: #6a72a0;
+        }
+        
+        /* 右上角即时提示（单条轮换，不重叠） */
+        .toast {
+            position: fixed;
+            top: 90px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: bold;
+            z-index: 1000;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: none;
+            max-width: 340px;
+        }
+        
+        .toast-heal { background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%); color: white; }
+        .toast-win { background: linear-gradient(135deg, #2ecc71 0%, #27ae60 100%); color: white; }
+        .toast-lose { background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%); color: white; }
+        .toast-info { background: linear-gradient(135deg, #3498db 0%, #2980b9 100%); color: white; }
+        
+        @media (max-width: 600px) {
+            .message-log {
+                width: 260px;
+                right: 10px;
+                bottom: 10px;
+            }
+            
+            .message-log-body {
+                max-height: 220px;
+            }
+        }
+        
         /* 响应式设计 */
         @media (max-width: 900px) {
             .main-content {
@@ -1306,6 +1408,15 @@
     <!-- 升级提示 -->
     <div class="level-up-notification" id="levelUpNotification"></div>
     
+    <!-- 消息记录区（系统消息 + 战斗反馈） -->
+    <div class="message-log" id="messageLog">
+        <div class="message-log-header">
+            <span>📜 消息记录</span>
+            <button class="msg-clear-btn" onclick="clearMessageLog()">清空</button>
+        </div>
+        <div class="message-log-body" id="messageLogBody"></div>
+    </div>
+    
     <!-- 游戏脚本 -->
     <script src="js/game.js"></script>
     <script src="js/quests.js"></script>
@@ -1346,9 +1457,9 @@
             document.getElementById('expPercent').textContent = `${Math.round(expPercent)}%`;
             document.getElementById('expBar').style.width = `${expPercent}%`;
             
-            const currentLevelExp = Math.floor(100 * Math.pow(1.5, player.level - 1));
-            const nextLevelExp = Math.floor(100 * Math.pow(1.5, player.level));
-            document.getElementById('expText').textContent = `${player.exp} / ${nextLevelExp}`;
+            // 当前等级所需经验（exp 为当前等级内已获经验）
+            const requiredExp = Math.floor(100 * Math.pow(1.5, player.level - 1));
+            document.getElementById('expText').textContent = `${Math.floor(player.exp)} / ${requiredExp}`;
             
             // 属性
             document.getElementById('attrStrength').textContent = player.attributes.strength;
@@ -1772,6 +1883,9 @@
                 document.getElementById('sceneSelector').style.display = 'none';
                 document.getElementById('battleArea').classList.add('active');
                 
+                // 战斗日志已重置，从0开始同步到消息区
+                lastBattleLogCount = 0;
+                
                 updateBattleUI();
                 
                 // 显示战斗开始消息
@@ -1879,12 +1993,16 @@
                 game.addGold(result.gold || 0);
                 updatePlayerUI();
                 
+                // 敌人已被击败，血条归零显示
+                document.getElementById('enemyHealthBar').style.width = '0%';
+                document.getElementById('enemyHealthBar').textContent = '0%';
+                
                 // 检查是否升级
                 if (result.levelUp) {
                     showLevelUpNotification();
                 }
                 
-                // 任务进度联动（击杀任务 + 掉落收集任务）
+                // 任务进度联动（击杀任务 + 掉落收集任务 + 升级任务）
                 const questResults = game.onEnemyDefeated(result.enemyId, result.drops);
                 handleQuestResults(questResults);
                 updateQuestUI();
@@ -1926,73 +2044,93 @@
             document.getElementById('battleArea').classList.remove('active');
             document.getElementById('sceneSelector').style.display = 'block';
             
-            // 重置战斗日志
+            // 重置战斗日志与消息同步计数
             document.getElementById('battleLog').innerHTML = '<div class="log-entry">战斗准备就绪...（快捷键：A 攻击 / F 逃跑 / 1-6 使用药水）</div>';
+            lastBattleLogCount = 0;
         }
         
-        // 更新战斗日志
+        // ==================== 消息记录区 ====================
+        const MAX_MESSAGES = 300; // 消息区最大条数
+        let lastBattleLogCount = 0; // 已同步到消息区的战斗日志条数
+        
+        // 追加一条消息到消息区（超出上限移除最旧）
+        function addMessage(text, type = 'info') {
+            const body = document.getElementById('messageLogBody');
+            if (!body) return;
+            
+            const entry = document.createElement('div');
+            entry.className = `msg-entry msg-${type}`;
+            entry.textContent = text;
+            body.appendChild(entry);
+            
+            // 最多储存300条
+            while (body.children.length > MAX_MESSAGES) {
+                body.removeChild(body.firstChild);
+            }
+            
+            body.scrollTop = body.scrollHeight;
+        }
+        
+        // 清空消息区
+        function clearMessageLog() {
+            const body = document.getElementById('messageLogBody');
+            if (body) body.innerHTML = '';
+        }
+        
+        // 根据消息内容判断类型（damage/heal/crit/win/lose/info）
+        function getLogType(text) {
+            if (text.includes('造成') && text.includes('伤害')) return 'damage';
+            if (text.includes('回复') || text.includes('治疗')) return 'heal';
+            if (text.includes('暴击')) return 'crit';
+            if (text.includes('击败了你') || text.includes('失败')) return 'lose';
+            if (text.includes('击败') || text.includes('胜利')) return 'win';
+            return 'info';
+        }
+        
+        // 更新战斗日志（战斗区域 + 同步新增条目到消息区）
         function updateBattleLog(logs) {
             const logElement = document.getElementById('battleLog');
             logElement.innerHTML = '';
             
             logs.forEach(log => {
                 const logEntry = document.createElement('div');
-                logEntry.className = 'log-entry';
-                
-                // 根据消息内容添加不同的类
-                if (log.includes('造成') && log.includes('伤害')) {
-                    logEntry.classList.add('log-damage');
-                } else if (log.includes('回复') || log.includes('治疗')) {
-                    logEntry.classList.add('log-heal');
-                } else if (log.includes('暴击')) {
-                    logEntry.classList.add('log-crit');
-                } else if (log.includes('击败') || log.includes('胜利')) {
-                    logEntry.classList.add('log-win');
-                } else if (log.includes('击败了你') || log.includes('失败')) {
-                    logEntry.classList.add('log-lose');
-                }
-                
+                logEntry.className = `log-entry log-${getLogType(log)}`;
                 logEntry.textContent = log;
                 logElement.appendChild(logEntry);
             });
             
             // 滚动到最底部
             logElement.scrollTop = logElement.scrollHeight;
+            
+            // 同步新增的战斗日志到消息区
+            for (let i = lastBattleLogCount; i < logs.length; i++) {
+                addMessage(logs[i], getLogType(logs[i]));
+            }
+            lastBattleLogCount = logs.length;
         }
         
-        // 显示通知
+        // 显示通知（右上角单条即时提示 + 写入消息区历史）
         function showNotification(message, type = 'info') {
-            const notification = document.createElement('div');
-            notification.className = `notification notification-${type}`;
-            notification.textContent = message;
-            notification.style.position = 'fixed';
-            notification.style.top = '100px';
-            notification.style.right = '20px';
-            notification.style.padding = '10px 20px';
-            notification.style.borderRadius = '8px';
-            notification.style.fontSize = '14px';
-            notification.style.zIndex = '1000';
-            notification.style.animation = 'slideIn 0.3s ease, fadeOut 0.3s ease 2s forwards';
+            // 写入消息区（历史记录）
+            addMessage(message, type);
             
-            if (type === 'heal') {
-                notification.style.background = '#2ecc71';
-                notification.style.color = 'white';
-            } else if (type === 'win') {
-                notification.style.background = 'linear-gradient(135deg, #2ecc71 0%, #27ae60 100%)';
-                notification.style.color = 'white';
-            } else if (type === 'lose') {
-                notification.style.background = 'linear-gradient(135deg, #e74c3c 0%, #c0392b 100%)';
-                notification.style.color = 'white';
-            } else {
-                notification.style.background = '#3498db';
-                notification.style.color = 'white';
+            // 右上角即时提示（单条轮换，不重叠）
+            let toast = document.getElementById('globalToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'globalToast';
+                document.body.appendChild(toast);
             }
+            toast.textContent = message;
+            toast.className = `toast toast-${type}`;
+            toast.style.opacity = '1';
+            toast.style.transform = 'translateX(0)';
             
-            document.body.appendChild(notification);
-            
-            setTimeout(() => {
-                notification.remove();
-            }, 2500);
+            clearTimeout(toast._hideTimer);
+            toast._hideTimer = setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(20px)';
+            }, 2000);
         }
         
         // 显示升级通知
@@ -2166,35 +2304,8 @@
         window.onload = function() {
             initUI();
             
-            // 添加CSS动画
-            const style = document.createElement('style');
-            style.textContent = `
-                @keyframes slideIn {
-                    from {
-                        transform: translateX(100%);
-                        opacity: 0;
-                    }
-                    to {
-                        transform: translateX(0);
-                        opacity: 1;
-                    }
-                }
-                
-                @keyframes fadeOut {
-                    from {
-                        opacity: 1;
-                    }
-                    to {
-                        opacity: 0;
-                        transform: translateY(-20px);
-                    }
-                }
-                
-                .notification {
-                    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-                }
-            `;
-            document.head.appendChild(style);
+            // 欢迎消息（写入消息区）
+            addMessage('欢迎来到幻想世界！击败敌人、完成任务，踏上寻找神器的旅途吧！', 'info');
         };
         
         // 点击页面回复生命值（保留原功能）

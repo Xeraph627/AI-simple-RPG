@@ -22,7 +22,8 @@ const QUEST_TYPES = {
 
 class Quest {
     constructor(id, name, description, type, requirements, rewards, 
-                acceptDialog = "", completeDialog = "", failDialog = "") {
+                acceptDialog = "", completeDialog = "", failDialog = "",
+                repeatable = false, cooldown = null, rewardRange = null) {
         this.id = id;
         this.name = name;
         this.description = description;
@@ -36,6 +37,14 @@ class Quest {
         this.failDialog = failDialog;
         this.acceptedAt = null;
         this.completedAt = null;
+        
+        // 日常任务扩展
+        this.repeatable = repeatable;    // 是否可重复完成
+        this.cooldown = cooldown;        // 冷却 { type: 'time'|'battles', value: 毫秒/场次 }
+        this.rewardRange = rewardRange;  // 奖励物品数量随机范围 { min, max }
+        this.lastCompletedAt = null;     // 上次完成时间（time 冷却）
+        this.lastCompletedBattle = null; // 上次完成时的战斗场次（battles 冷却）
+        this.totalCompletions = 0;       // 累计完成次数
     }
     
     accept() {
@@ -170,6 +179,10 @@ class Quest {
         return true;
     }
     
+    /**
+     * 奖励文本列表（含随机范围信息）
+     * @returns {string[]}
+     */
     getRewardText() {
         const rewards = [];
         if (this.rewards.exp) {
@@ -180,10 +193,16 @@ class Quest {
         }
         if (this.rewards.items) {
             this.rewards.items.forEach(item => {
-                rewards.push(`${item.icon}${item.name} x${item.count}`);
+                if (this.rewardRange) {
+                    const min = this.rewardRange.min || 1;
+                    const max = this.rewardRange.max || min;
+                    rewards.push(`${item.icon}${item.name} ×${min}-${max}（随机）`);
+                } else {
+                    rewards.push(`${item.icon}${item.name} ×${item.count}`);
+                }
             });
         }
-        return rewards.join('\n');
+        return rewards;
     }
 }
 
@@ -275,6 +294,70 @@ const QUESTS = {
         "大师：只有最强的战士才能达到20级，加油！",
         "大师：你已经超越了我，成为真正的强者！",
         "大师：你的修炼之路还很漫长..."
+    ),
+    
+    // ==================== 日常任务（可重复完成 + 冷却 + 随机奖励） ====================
+    // cooldown.type: 'time' 按系统时间冷却(毫秒) | 'battles' 按完成战斗场次冷却
+    // rewardRange: 奖励物品数量随机范围 { min, max }
+    
+    daily_goblin: new Quest(
+        'daily_goblin',
+        '日常 · 清除哥布林',
+        '击败 3 只哥布林，维护村庄周边安全。',
+        QUEST_TYPES.KILL,
+        { targetId: 'goblin', targetCount: 3 },
+        { exp: 30, gold: 25, items: [{ id: 'health_potion', count: 2 }] },
+        "村民：哥布林又来骚扰村庄了，能帮忙赶走它们吗？",
+        "村民：太感谢了！这是给你的谢礼，明天也欢迎再来帮忙。",
+        "村民：它们还在附近徘徊……",
+        true,
+        { type: 'time', value: 24 * 3600 * 1000 },
+        { min: 1, max: 3 }
+    ),
+    
+    daily_skeleton: new Quest(
+        'daily_skeleton',
+        '日常 · 净化墓地',
+        '击败 3 只骷髅战士，净化被污染的墓地。',
+        QUEST_TYPES.KILL,
+        { targetId: 'skeleton', targetCount: 3 },
+        { exp: 40, gold: 30, items: [{ id: 'stardust', count: 2 }] },
+        "守墓人：墓地里的骷髅最近活动频繁，请帮忙净化它们。",
+        "守墓人：墓地震静了，感谢你的帮助。",
+        "守墓人：骷髅还没有被完全消灭……",
+        true,
+        { type: 'time', value: 24 * 3600 * 1000 },
+        { min: 2, max: 4 }
+    ),
+    
+    daily_orc: new Quest(
+        'daily_orc',
+        '日常 · 狩猎兽人',
+        '击败 3 只兽人，保护边境村庄。',
+        QUEST_TYPES.KILL,
+        { targetId: 'orc', targetCount: 3, minLevel: 5 },
+        { exp: 60, gold: 40, items: [{ id: 'greater_health_potion', count: 1 }] },
+        "边境守卫：兽人正在集结，请给他们一点教训！",
+        "边境守卫：兽人退散了，你真是我们的英雄！",
+        "边境守卫：兽人的威胁还在……",
+        true,
+        { type: 'battles', value: 5 },
+        { min: 1, max: 2 }
+    ),
+    
+    daily_stardust: new Quest(
+        'daily_stardust',
+        '日常 · 收集星尘',
+        '收集 3 个星尘，供铁匠铺使用。',
+        QUEST_TYPES.COLLECT,
+        { targetId: 'stardust', targetCount: 3 },
+        { exp: 35, gold: 20, items: [{ id: 'iron_sword', count: 1 }] },
+        "铁匠：今天需要一些星尘来锻造，能帮我收集吗？",
+        "铁匠：有了这批星尘，今天的锻造就有着落了。",
+        "铁匠：星尘还不够，明天再来吧。",
+        true,
+        { type: 'time', value: 24 * 3600 * 1000 },
+        { min: 1, max: 2 }
     )
 };
 
@@ -286,6 +369,7 @@ class QuestSystem {
         this.quests = {};
         this.activeQuests = [];
         this.completedQuests = [];
+        this.battlesFought = 0; // 累计完成的战斗场次（用于 battles 冷却）
         
         // 初始化所有任务
         this.initializeQuests();
@@ -296,24 +380,80 @@ class QuestSystem {
             this.quests[id] = new Quest(
                 quest.id, quest.name, quest.description, quest.type, 
                 quest.requirements, quest.rewards, quest.acceptDialog, 
-                quest.completeDialog, quest.failDialog
+                quest.completeDialog, quest.failDialog,
+                quest.repeatable, quest.cooldown, quest.rewardRange
             );
         }
     }
     
+    /** 同时接取任务上限：初始2个，每升5级+1 */
+    getActiveQuestLimit() {
+        return 2 + Math.floor(this.player.level / 5);
+    }
+    
+    /** 任务是否处于冷却中 */
+    isQuestOnCooldown(quest) {
+        if (!quest || !quest.cooldown) return false;
+        if (quest.cooldown.type === 'time') {
+            return !!quest.lastCompletedAt && (Date.now() - quest.lastCompletedAt) < quest.cooldown.value;
+        }
+        if (quest.cooldown.type === 'battles') {
+            return quest.lastCompletedBattle !== null &&
+                (this.battlesFought - quest.lastCompletedBattle) < quest.cooldown.value;
+        }
+        return false;
+    }
+    
+    /** 冷却信息：{ active: boolean, text: string } */
+    getCooldownInfo(quest) {
+        if (!quest || !quest.cooldown) return { active: false, text: '' };
+        
+        if (quest.cooldown.type === 'time') {
+            if (!quest.lastCompletedAt) return { active: false, text: '' };
+            const remain = quest.cooldown.value - (Date.now() - quest.lastCompletedAt);
+            if (remain <= 0) return { active: false, text: '' };
+            const hours = Math.floor(remain / 3600000);
+            const mins = Math.floor((remain % 3600000) / 60000);
+            return { active: true, text: hours > 0 ? `冷却中：${hours}小时${mins}分后可再接取` : `冷却中：${mins}分后可再接取` };
+        }
+        
+        if (quest.cooldown.type === 'battles') {
+            if (quest.lastCompletedBattle === null) return { active: false, text: '' };
+            const remain = quest.cooldown.value - (this.battlesFought - quest.lastCompletedBattle);
+            if (remain <= 0) return { active: false, text: '' };
+            return { active: true, text: `冷却中：再完成 ${remain} 场战斗后可再接取` };
+        }
+        
+        return { active: false, text: '' };
+    }
+    
+    /** 可接取的任务（未接取、满足等级条件、不在冷却中） */
     getAvailableQuests() {
         const available = [];
         const playerLevel = this.player.level;
         
         for (const [id, quest] of Object.entries(this.quests)) {
-            // 还没有接取，并且满足条件
             if (quest.status === QUEST_STATUS.NOT_STARTED && 
-                quest.canAccept(playerLevel)) {
+                quest.canAccept(playerLevel) &&
+                !this.isQuestOnCooldown(quest)) {
                 available.push(quest);
             }
         }
         
         return available;
+    }
+    
+    /** 冷却中的任务（未接取但暂不可接，等待冷却结束） */
+    getCoolingDownQuests() {
+        const cooling = [];
+        for (const [id, quest] of Object.entries(this.quests)) {
+            if (quest.status === QUEST_STATUS.NOT_STARTED && 
+                quest.canAccept(this.player.level) &&
+                this.isQuestOnCooldown(quest)) {
+                cooling.push(quest);
+            }
+        }
+        return cooling;
     }
     
     getActiveQuests() {
@@ -326,7 +466,23 @@ class QuestSystem {
     
     acceptQuest(questId) {
         const quest = this.quests[questId];
-        if (quest && quest.accept()) {
+        if (!quest) return false;
+        
+        // 等级条件
+        if (!quest.canAccept(this.player.level)) return false;
+        
+        // 冷却中的任务不可接取
+        if (this.isQuestOnCooldown(quest)) return false;
+        
+        // 同时接取上限（仅限日常/支线任务；等级任务自动接取不受上限约束，也不占名额）
+        if (quest.type !== QUEST_TYPES.LEVEL) {
+            const activeCount = this.getActiveQuests().filter(q => q.type !== QUEST_TYPES.LEVEL).length;
+            if (activeCount >= this.getActiveQuestLimit()) {
+                return false;
+            }
+        }
+        
+        if (quest.accept()) {
             // 等级任务：初始进度设为玩家当前等级，已达标则立即完成
             if (quest.type === QUEST_TYPES.LEVEL) {
                 quest.progress.currentLevel = this.player.level;
@@ -335,6 +491,17 @@ class QuestSystem {
             return true;
         }
         return false;
+    }
+    
+    /** 自动接取等级任务（达标自动激活，由GameState在初始化/读档/升级时调用） */
+    autoAcceptLevelQuests() {
+        for (const quest of Object.values(this.quests)) {
+            if (quest.type === QUEST_TYPES.LEVEL &&
+                quest.status === QUEST_STATUS.NOT_STARTED &&
+                quest.canAccept(this.player.level)) {
+                this.acceptQuest(quest.id);
+            }
+        }
     }
     
     updateQuestProgress(data) {
@@ -359,16 +526,33 @@ class QuestSystem {
         if (quest && quest.status === QUEST_STATUS.IN_PROGRESS) {
             quest.complete();
             
-            // 给予奖励
-            const levelUp = this.giveQuestRewards(quest);
+            // 可重复任务：记录冷却信息并回到未接取状态
+            if (quest.repeatable) {
+                quest.status = QUEST_STATUS.NOT_STARTED;
+                quest.lastCompletedAt = Date.now();
+                quest.lastCompletedBattle = this.battlesFought;
+            }
+            quest.totalCompletions = (quest.totalCompletions || 0) + 1;
             
-            return { quest, levelUp, rewards: quest.rewards };
+            // 给予奖励（物品数量按范围随机）
+            const { levelUp, granted } = this.giveQuestRewards(quest);
+            
+            return { quest, levelUp, rewards: quest.rewards, granted };
         }
         return null;
     }
     
+    /**
+     * 发放任务奖励（日常任务物品数量按 rewardRange 随机）
+     * @returns {{levelUp: boolean, granted: {exp, gold, items: [{id, count}]}}}
+     */
     giveQuestRewards(quest) {
         let levelUp = false;
+        const granted = {
+            exp: quest.rewards.exp || 0,
+            gold: quest.rewards.gold || 0,
+            items: []
+        };
         
         if (quest.rewards.exp) {
             levelUp = this.player.gainExp(quest.rewards.exp) || levelUp;
@@ -380,11 +564,23 @@ class QuestSystem {
         
         if (quest.rewards.items) {
             for (const itemReward of quest.rewards.items) {
-                this.inventory.addItem(itemReward.id, itemReward.count);
+                let count = itemReward.count || 1;
+                if (quest.rewardRange) {
+                    const min = quest.rewardRange.min || 1;
+                    const max = quest.rewardRange.max || min;
+                    count = min + Math.floor(Math.random() * (max - min + 1));
+                }
+                this.inventory.addItem(itemReward.id, count);
+                granted.items.push({ id: itemReward.id, count });
             }
         }
         
-        return levelUp;
+        return { levelUp, granted };
+    }
+    
+    /** 记录一场战斗完成（推进 battles 冷却） */
+    notifyBattleFought() {
+        this.battlesFought++;
     }
     
     getQuestById(questId) {
@@ -392,28 +588,44 @@ class QuestSystem {
     }
     
     saveQuests() {
-        return Object.fromEntries(
-            Object.entries(this.quests).map(([id, quest]) => [
-                id, {
-                    status: quest.status,
-                    progress: quest.progress,
-                    acceptedAt: quest.acceptedAt,
-                    completedAt: quest.completedAt
-                }
-            ])
-        );
+        return {
+            quests: Object.fromEntries(
+                Object.entries(this.quests).map(([id, quest]) => [
+                    id, {
+                        status: quest.status,
+                        progress: quest.progress,
+                        acceptedAt: quest.acceptedAt,
+                        completedAt: quest.completedAt,
+                        lastCompletedAt: quest.lastCompletedAt,
+                        lastCompletedBattle: quest.lastCompletedBattle,
+                        totalCompletions: quest.totalCompletions
+                    }
+                ])
+            ),
+            battlesFought: this.battlesFought
+        };
     }
     
     loadQuests(saveData) {
         if (!saveData) return;
         
-        for (const [id, questData] of Object.entries(saveData)) {
+        // 兼容旧存档格式：旧格式直接是 {id: data}，新格式为 {quests: {...}, battlesFought}
+        const questData = saveData.quests || saveData;
+        
+        for (const [id, questDataEntry] of Object.entries(questData)) {
             if (this.quests[id]) {
-                this.quests[id].status = questData.status || QUEST_STATUS.NOT_STARTED;
-                this.quests[id].progress = questData.progress || {};
-                this.quests[id].acceptedAt = questData.acceptedAt || null;
-                this.quests[id].completedAt = questData.completedAt || null;
+                this.quests[id].status = questDataEntry.status || QUEST_STATUS.NOT_STARTED;
+                this.quests[id].progress = questDataEntry.progress || {};
+                this.quests[id].acceptedAt = questDataEntry.acceptedAt || null;
+                this.quests[id].completedAt = questDataEntry.completedAt || null;
+                this.quests[id].lastCompletedAt = questDataEntry.lastCompletedAt || null;
+                this.quests[id].lastCompletedBattle = (questDataEntry.lastCompletedBattle !== undefined) ? questDataEntry.lastCompletedBattle : null;
+                this.quests[id].totalCompletions = questDataEntry.totalCompletions || 0;
             }
+        }
+        
+        if (typeof saveData.battlesFought === 'number') {
+            this.battlesFought = saveData.battlesFought;
         }
     }
 }

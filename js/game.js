@@ -1067,6 +1067,8 @@ class GameState {
     ensureQuestSystem() {
         if (!this.questSystem) {
             this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
+            // 等级任务自动接取
+            this.questSystem.autoAcceptLevelQuests();
         }
         return this.questSystem;
     }
@@ -1089,6 +1091,9 @@ class GameState {
         const results = [...this.pendingQuestResults];
         this.pendingQuestResults = [];
         
+        // 记录一场战斗完成（推进日常任务的 battles 冷却）
+        this.ensureQuestSystem().notifyBattleFought();
+        
         results.push(...this.ensureQuestSystem().updateQuestProgress({ enemyId }));
         
         for (const itemId of drops) {
@@ -1098,9 +1103,11 @@ class GameState {
         return results.filter(Boolean);
     }
     
-    /** 玩家升级回调：推进等级类任务，完成结果暂存待UI取用 */
+    /** 玩家升级回调：自动接取等级任务、推进任务进度，完成结果暂存待UI取用 */
     _handleLevelUp(level) {
-        const results = this.ensureQuestSystem().updateQuestProgress({ level });
+        const qs = this.ensureQuestSystem();
+        qs.autoAcceptLevelQuests();
+        const results = qs.updateQuestProgress({ level });
         this.pendingQuestResults.push(...results.filter(Boolean));
         
         // 检查剧情触发（等级达10/20播放对应章节）
@@ -1331,6 +1338,8 @@ class GameState {
         // 重建任务系统并恢复任务进度
         this.questSystem = new QuestSystem(this.player, this.inventory, (gold) => this.addGold(gold));
         this.questSystem.loadQuests(saveData.quests);
+        // 等级任务自动接取
+        this.questSystem.autoAcceptLevelQuests();
         
         return true;
     }

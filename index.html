@@ -142,6 +142,24 @@
             box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
         }
         
+        /* 可接取任务红点提醒 */
+        .nav-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #e74c3c;
+            border-radius: 50%;
+            margin-left: 4px;
+            vertical-align: super;
+            box-shadow: 0 0 6px rgba(231, 76, 60, 0.8);
+            animation: dotPulse 1.5s infinite;
+        }
+        
+        @keyframes dotPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        
         .sub-panel {
             display: none;
         }
@@ -313,6 +331,11 @@
         .quest-progress {
             font-size: 12px;
             color: #f1c40f;
+        }
+        
+        .quest-cooldown {
+            color: #e67e22;
+            font-weight: 600;
         }
         
         .quest-completed {
@@ -1300,6 +1323,48 @@
             background: rgba(0, 0, 0, 0.25);
         }
         
+        /* 任务详情面板 */
+        .quest-detail-body {
+            margin-bottom: 16px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #e8ecf8;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+        
+        .quest-detail-row {
+            margin-bottom: 8px;
+        }
+        
+        .quest-detail-section {
+            color: #f1c40f;
+            font-weight: bold;
+            margin: 12px 0 4px;
+            font-size: 13px;
+        }
+        
+        .quest-detail-rewards {
+            color: #2ecc71;
+        }
+        
+        .quest-detail-dialog {
+            color: #b0b7d0;
+            font-style: italic;
+        }
+        
+        .quest-detail-cooldown {
+            color: #e67e22;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+        
+        .quest-detail-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+        
         /* 操作说明 */
         .help-content {
             margin-bottom: 16px;
@@ -1608,7 +1673,7 @@
         <div class="sub-nav">
             <button class="sub-nav-btn active" data-tab="inventory" onclick="switchSubTab('inventory')">🎒 物品栏</button>
             <button class="sub-nav-btn" data-tab="craft" onclick="switchSubTab('craft')">⚒️ 制作工坊</button>
-            <button class="sub-nav-btn" data-tab="quests" onclick="switchSubTab('quests')">📜 任务</button>
+            <button class="sub-nav-btn" data-tab="quests" onclick="switchSubTab('quests')">📜 任务<span class="nav-dot" id="questTabDot" style="display: none;"></span></button>
         </div>
         
         <!-- 物品栏 -->
@@ -1722,6 +1787,17 @@
             <div class="help-row"><span class="key">🖱️ 鼠标</span><span class="help-desc">其余操作：选择场景、释放技能、背包/制作/任务、存档等</span></div>
         </div>
         <button class="detail-button" onclick="closeHelp()">我知道了</button>
+    </div>
+    
+    <!-- 任务详情面板 -->
+    <div class="overlay" id="questDetailOverlay" onclick="closeQuestDetail()"></div>
+    <div class="story-menu" id="questDetailPanel">
+        <div class="story-menu-title" id="questDetailTitle">任务详情</div>
+        <div class="quest-detail-body" id="questDetailBody"></div>
+        <div class="quest-detail-actions">
+            <button class="detail-button secondary" id="questDetailAcceptBtn" onclick="acceptFromDetail()" style="display: none;">接受任务</button>
+            <button class="detail-button" onclick="closeQuestDetail()">关闭</button>
+        </div>
     </div>
     
     <!-- 游戏脚本 -->
@@ -2486,14 +2562,25 @@
             
             const questSystem = game.getQuestSystem();
             const available = questSystem.getAvailableQuests();
+            const coolingDown = questSystem.getCoolingDownQuests();
             const active = questSystem.getActiveQuests();
             const completed = questSystem.getCompletedQuests();
+            const limit = questSystem.getActiveQuestLimit();
             
-            // 可接取任务
-            if (available.length) {
-                container.appendChild(buildQuestSectionTitle(`📌 可接取 (${available.length})`));
+            // 红点提醒：有可接取任务时显示
+            const dot = document.getElementById('questTabDot');
+            if (dot) {
+                dot.style.display = available.length > 0 ? 'inline-block' : 'none';
+            }
+            
+            // 可接取任务（含冷却中的日常任务）
+            if (available.length || coolingDown.length) {
+                container.appendChild(buildQuestSectionTitle(`📌 可接取 (${available.length}/${limit})`));
                 available.forEach(quest => {
                     container.appendChild(buildQuestCard(quest, 'available'));
+                });
+                coolingDown.forEach(quest => {
+                    container.appendChild(buildQuestCard(quest, 'cooldown'));
                 });
             }
             
@@ -2513,7 +2600,7 @@
                 });
             }
             
-            if (!available.length && !active.length && !completed.length) {
+            if (!available.length && !coolingDown.length && !active.length && !completed.length) {
                 const empty = document.createElement('div');
                 empty.className = 'quest-empty';
                 empty.textContent = '暂无任务';
@@ -2537,7 +2624,7 @@
             
             const name = document.createElement('span');
             name.className = 'quest-name';
-            name.textContent = quest.name;
+            name.textContent = quest.name + (quest.repeatable ? ' ♻️' : '');
             
             const status = document.createElement('span');
             status.className = 'quest-status';
@@ -2559,23 +2646,122 @@
             card.appendChild(desc);
             card.appendChild(progress);
             
+            // 冷却中的日常任务：显示冷却信息
+            if (state === 'cooldown') {
+                const cd = document.createElement('div');
+                cd.className = 'quest-progress quest-cooldown';
+                cd.textContent = `⏳ ${game.getQuestSystem().getCooldownInfo(quest).text}`;
+                card.appendChild(cd);
+            }
+            
             if (state === 'available') {
                 const acceptBtn = document.createElement('button');
                 acceptBtn.className = 'quest-accept-btn';
                 acceptBtn.textContent = '接受任务';
-                acceptBtn.onclick = () => {
-                    if (game.acceptQuest(quest.id)) {
-                        showNotification(`已接受任务：${quest.name}`, 'info');
-                        updateQuestUI();
-                    }
+                acceptBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    acceptQuestFromUI(quest);
                 };
                 card.appendChild(acceptBtn);
             }
             
+            // 点击卡片查看任务详情（奖励与小对话）
+            card.onclick = () => showQuestDetail(quest.id);
+            
             return card;
         }
         
-        // 处理任务完成结果（显示奖励通知）
+        // 从任务卡片接受任务（含上限检查）
+        function acceptQuestFromUI(quest) {
+            const questSystem = game.getQuestSystem();
+            if (questSystem.getActiveQuests().length >= questSystem.getActiveQuestLimit()) {
+                showNotification(`同时接取的任务已达上限（${questSystem.getActiveQuestLimit()} 个）`, 'lose');
+                return;
+            }
+            if (game.acceptQuest(quest.id)) {
+                showNotification(`已接受任务：${quest.name}`, 'info');
+                closeQuestDetail();
+                updateQuestUI();
+            } else {
+                showNotification('暂时无法接取该任务', 'lose');
+            }
+        }
+        
+        // ==================== 任务详情 ====================
+        let detailQuestId = null;
+        
+        // 查看任务详情（奖励、对话、冷却）
+        function showQuestDetail(questId) {
+            const questSystem = game.getQuestSystem();
+            const quest = questSystem.getQuestById(questId);
+            if (!quest) return;
+            detailQuestId = questId;
+            
+            document.getElementById('questDetailTitle').textContent = quest.name;
+            
+            const cooldown = questSystem.getCooldownInfo(quest);
+            const canAccept = quest.status === window.RPG.QUEST_STATUS.NOT_STARTED &&
+                quest.canAccept(game.getPlayer().level) && !cooldown.active;
+            
+            let html = `<div class="quest-detail-row">${quest.description}</div>`;
+            html += `<div class="quest-detail-row"><b>进度：</b>${quest.getProgressText() || '—'}</div>`;
+            
+            // 奖励明细（含随机范围）
+            const rewardText = quest.getRewardText();
+            if (rewardText.length) {
+                html += `<div class="quest-detail-section">🎁 完成后奖励</div>`;
+                html += `<div class="quest-detail-rewards">${rewardText.map(r => `<div>${r}</div>`).join('')}</div>`;
+            }
+            
+            // 相关小对话
+            if (quest.acceptDialog) {
+                html += `<div class="quest-detail-section">💬 接取对话</div>`;
+                html += `<div class="quest-detail-dialog">「${quest.acceptDialog}」</div>`;
+            }
+            if (quest.completeDialog) {
+                html += `<div class="quest-detail-section">🎉 完成对话</div>`;
+                html += `<div class="quest-detail-dialog">「${quest.completeDialog}」</div>`;
+            }
+            
+            // 任务信息（可重复/冷却/完成次数）
+            const info = [];
+            if (quest.repeatable) info.push('♻️ 可重复完成');
+            if (quest.cooldown) {
+                info.push(quest.cooldown.type === 'time' ? '⏳ 每日刷新（24小时冷却）' : `⏳ 冷却 ${quest.cooldown.value} 场战斗`);
+            }
+            if (quest.totalCompletions) info.push(`✅ 已完成 ${quest.totalCompletions} 次`);
+            if (info.length) {
+                html += `<div class="quest-detail-section">ℹ️ 信息</div>`;
+                html += `<div class="quest-detail-dialog">${info.join(' · ')}</div>`;
+            }
+            
+            if (cooldown.active) {
+                html += `<div class="quest-detail-cooldown">⏳ ${cooldown.text}</div>`;
+            }
+            
+            document.getElementById('questDetailBody').innerHTML = html;
+            
+            const acceptBtn = document.getElementById('questDetailAcceptBtn');
+            acceptBtn.style.display = canAccept ? 'inline-block' : 'none';
+            
+            document.getElementById('questDetailOverlay').classList.add('active');
+            document.getElementById('questDetailPanel').classList.add('active');
+        }
+        
+        function closeQuestDetail() {
+            document.getElementById('questDetailOverlay').classList.remove('active');
+            document.getElementById('questDetailPanel').classList.remove('active');
+            detailQuestId = null;
+        }
+        
+        // 从详情面板接受任务
+        function acceptFromDetail() {
+            if (detailQuestId === null) return;
+            const quest = game.getQuestSystem().getQuestById(detailQuestId);
+            if (quest) acceptQuestFromUI(quest);
+        }
+        
+        // 处理任务完成结果（显示奖励通知，含随机后的实际数量与完成对话）
         function handleQuestResults(results) {
             if (!results || !results.length) return;
             
@@ -2585,19 +2771,24 @@
                 if (!result || !result.quest) return;
                 
                 const quest = result.quest;
-                const rewards = quest.rewards || {};
+                const granted = result.granted || {};
                 const parts = [];
                 
-                if (rewards.exp) parts.push(`经验+${rewards.exp}`);
-                if (rewards.gold) parts.push(`金币+${rewards.gold}`);
-                if (rewards.items) {
-                    rewards.items.forEach(item => {
+                if (granted.exp) parts.push(`经验+${granted.exp}`);
+                if (granted.gold) parts.push(`金币+${granted.gold}`);
+                if (granted.items) {
+                    granted.items.forEach(item => {
                         const itemDef = window.RPG.ITEMS[item.id];
                         parts.push(`${itemDef ? itemDef.icon : ''}${itemDef ? itemDef.name : item.id}×${item.count}`);
                     });
                 }
                 
                 showNotification(`✅ 任务完成：${quest.name}（${parts.join('，')}）`, 'win');
+                
+                // 完成小对话写入消息区
+                if (quest.completeDialog) {
+                    addMessage(`📜 ${quest.name} 完成！${quest.completeDialog}`, 'win');
+                }
                 
                 if (result.levelUp) leveledUp = true;
             });

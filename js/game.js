@@ -633,7 +633,7 @@ const SKILLS = {
     power_strike: {
         id: 'power_strike', name: '重击', icon: '⚡', unlockLevel: 2, cooldown: 2,
         type: 'attack', multiplier: 1.6,
-        description: '凝聚力量的重击，造成 160% 攻击伤害'
+        description: '凝聚力量的重击，造成 160% 攻击伤害（可暴击）'
     },
     heal: {
         id: 'heal', name: '治疗术', icon: '💚', unlockLevel: 3, cooldown: 4,
@@ -643,12 +643,12 @@ const SKILLS = {
     fireball: {
         id: 'fireball', name: '火球术', icon: '🔥', unlockLevel: 4, cooldown: 3,
         type: 'magic', multiplier: 1.2,
-        description: '魔法火焰攻击，造成魔法伤害并无视防御'
+        description: '魔法火焰攻击，造成魔法伤害并无视防御（可暴击）'
     },
     combo: {
         id: 'combo', name: '连击', icon: '🗡️', unlockLevel: 5, cooldown: 3,
         type: 'combo', multiplier: 0.6, hits: 2,
-        description: '快速连击 2 次，每次造成 60% 攻击伤害'
+        description: '快速连击 2 次，每次造成 60% 攻击伤害（每击可暴击）'
     },
     
     // ==================== 高等级扩展技能 ====================
@@ -660,7 +660,7 @@ const SKILLS = {
     heavy_blow: {
         id: 'heavy_blow', name: '猛击', icon: '💥', unlockLevel: 8, cooldown: 4,
         type: 'attack', multiplier: 2.5,
-        description: '致命一击，造成 250% 攻击伤害'
+        description: '致命一击，造成 250% 攻击伤害（可暴击）'
     },
     holy_light: {
         id: 'holy_light', name: '圣光术', icon: '✨', unlockLevel: 10, cooldown: 4,
@@ -670,7 +670,7 @@ const SKILLS = {
     flame_storm: {
         id: 'flame_storm', name: '火焰风暴', icon: '🔥', unlockLevel: 12, cooldown: 6,
         type: 'magic', multiplier: 0.8,
-        description: '召唤火焰风暴，造成 80% 魔法攻击伤害'
+        description: '召唤火焰风暴，造成 80% 魔法攻击伤害（可暴击）'
     }
 };
 
@@ -784,22 +784,47 @@ class BattleSystem {
         this.skillCooldowns[skillId] = skill.cooldown;
         
         // ---------- 执行技能效果 ----------
+        // 伤害型技能支持命中与暴击判定（attack/combo 需命中，magic 必中；三者均可暴击）
+        const rollHit = () => Math.random() * 100 <= this.player.stats.hitRate;
+        const rollCrit = () => Math.random() * 100 < this.player.stats.critRate;
+        const applyCrit = (damage, isCrit) => isCrit ? Math.floor(damage * this.player.stats.critDamage / 100) : damage;
+        
         if (skill.type === 'attack') {
-            const damage = Math.floor(this.player.stats.attack * skill.multiplier);
-            const actualDamage = this.enemy.takeDamage(damage);
-            this.addLog(`⚡ ${skill.name}！对${this.enemy.name}造成${actualDamage}点伤害！`);
+            if (!rollHit()) {
+                this.addLog(`💨 ${skill.name}落空了！`);
+            } else {
+                const isCrit = rollCrit();
+                let damage = Math.floor(this.player.stats.attack * skill.multiplier);
+                damage = applyCrit(damage, isCrit);
+                const actualDamage = this.enemy.takeDamage(damage);
+                this.addLog(isCrit
+                    ? `💥 暴击！${skill.name}对${this.enemy.name}造成${actualDamage}点伤害！`
+                    : `⚡ ${skill.name}对${this.enemy.name}造成${actualDamage}点伤害！`);
+            }
         } else if (skill.type === 'magic') {
-            const damage = Math.floor(this.player.stats.magicAttack * skill.multiplier);
+            const isCrit = rollCrit();
+            let damage = Math.floor(this.player.stats.magicAttack * skill.multiplier);
+            damage = applyCrit(damage, isCrit);
             this.enemy.health = Math.max(0, this.enemy.health - damage); // 魔法无视防御
-            this.addLog(`🔥 ${skill.name}！造成${damage}点魔法伤害！`);
+            this.addLog(isCrit
+                ? `💥 暴击！${skill.name}造成${damage}点魔法伤害！`
+                : `🔥 ${skill.name}造成${damage}点魔法伤害！`);
         } else if (skill.type === 'combo') {
             const hits = skill.hits || 2;
             let total = 0;
             for (let i = 0; i < hits; i++) {
-                const damage = Math.floor(this.player.stats.attack * skill.multiplier);
+                if (!rollHit()) {
+                    this.addLog(`💨 ${skill.name}第${i + 1}击落空了！`);
+                    continue;
+                }
+                const isCrit = rollCrit();
+                let damage = Math.floor(this.player.stats.attack * skill.multiplier);
+                damage = applyCrit(damage, isCrit);
                 const actualDamage = this.enemy.takeDamage(damage);
                 total += actualDamage;
-                this.addLog(`🗡️ ${skill.name}第${i + 1}击！造成${actualDamage}点伤害！`);
+                this.addLog(isCrit
+                    ? `💥 暴击！${skill.name}第${i + 1}击造成${actualDamage}点伤害！`
+                    : `🗡️ ${skill.name}第${i + 1}击造成${actualDamage}点伤害！`);
             }
             if (hits > 1) {
                 this.addLog(`📊 ${skill.name}共造成${total}点伤害`);

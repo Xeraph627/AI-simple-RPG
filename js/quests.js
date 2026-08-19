@@ -340,7 +340,7 @@ const QUESTS = {
         "边境守卫：兽人退散了，你真是我们的英雄！",
         "边境守卫：兽人的威胁还在……",
         true,
-        { type: 'battles', value: 5 },
+        { type: 'battles', value: 10 },
         { min: 1, max: 2 }
     ),
     
@@ -409,7 +409,7 @@ const QUESTS = {
         "炼金师：谢谢，有了这些我可以继续研究了。",
         "炼金师：还缺一些……",
         true,
-        { type: 'battles', value: 6 },
+        { type: 'battles', value: 10 },
         { min: 1, max: 2 }
     )
 };

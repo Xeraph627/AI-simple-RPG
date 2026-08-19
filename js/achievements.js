@@ -27,7 +27,32 @@ const ACHIEVEMENTS = {
     gold_500: { id: 'gold_500', name: '富甲一方', icon: '💰', desc: '拥有 500 金币', type: 'gold', target: 500, rewards: { exp: 100 } },
     enhance_5: { id: 'enhance_5', name: '精益求精', icon: '🔨', desc: '将任意装备强化至 +5', type: 'enhance', target: 5, rewards: { gold: 100 } },
     craft_3: { id: 'craft_3', name: '能工巧匠', icon: '⚒️', desc: '制作 3 件装备', type: 'craft', target: 3, rewards: { gold: 80 } },
-    stardust_20: { id: 'stardust_20', name: '星辰之子', icon: '⭐', desc: '累计获得 20 个星尘', type: 'stardust', target: 20, rewards: { exp: 120 } }
+    stardust_20: { id: 'stardust_20', name: '星辰之子', icon: '⭐', desc: '累计获得 20 个星尘', type: 'stardust', target: 20, rewards: { exp: 120 } },
+
+    // ==================== 扩展成就 ====================
+    // 战斗类
+    battle_50: { id: 'battle_50', name: '百战勇士', icon: '⚔️', desc: '完成 50 场战斗', type: 'battles', target: 50, rewards: { gold: 300, exp: 200 } },
+    battle_100: { id: 'battle_100', name: '战神降临', icon: '🏆', desc: '完成 100 场战斗', type: 'battles', target: 100, rewards: { gold: 500, exp: 500 } },
+
+    // 击杀特定敌人（defeat 类型：enemy 指定敌人，count 指定数量）
+    kill_goblin_10: { id: 'kill_goblin_10', name: '哥布林猎手', icon: '👹', desc: '击杀 10 只哥布林', type: 'defeat', enemy: 'goblin', count: 10, rewards: { gold: 50 } },
+    kill_skeleton_10: { id: 'kill_skeleton_10', name: '骷髅克星', icon: '💀', desc: '击杀 10 只骷髅战士', type: 'defeat', enemy: 'skeleton', count: 10, rewards: { gold: 80 } },
+    kill_orc_10: { id: 'kill_orc_10', name: '兽人屠夫', icon: '🧌', desc: '击杀 10 只兽人', type: 'defeat', enemy: 'orc', count: 10, rewards: { gold: 120 } },
+    kill_dragon_5: { id: 'kill_dragon_5', name: '龙之杀手', icon: '🐉', desc: '击杀 5 条幼年龙', type: 'defeat', enemy: 'dragon', count: 5, rewards: { gold: 300, exp: 200 } },
+    kill_demon_3: { id: 'kill_demon_3', name: '恶魔终结者', icon: '👿', desc: '击杀 3 只恶魔', type: 'defeat', enemy: 'demon', count: 3, rewards: { gold: 500, exp: 300 } },
+
+    // 收集类
+    stardust_100: { id: 'stardust_100', name: '星尘大师', icon: '⭐', desc: '累计获得 100 个星尘', type: 'stardust', target: 100, rewards: { gold: 200, exp: 200 } },
+    dark_essence_20: { id: 'dark_essence_20', name: '暗影收集者', icon: '⚫', desc: '累计获得 20 个黑暗精华', type: 'dark_essence', target: 20, rewards: { gold: 250, exp: 150 } },
+
+    // 强化与制作
+    enhance_10: { id: 'enhance_10', name: '极致强化', icon: '🔨', desc: '将任意装备强化至 +10', type: 'enhance', target: 10, rewards: { gold: 300 } },
+    craft_10: { id: 'craft_10', name: '大师工匠', icon: '⚒️', desc: '制作 10 件装备', type: 'craft', target: 10, rewards: { gold: 400, exp: 200 } },
+
+    // 金币与任务
+    gold_2000: { id: 'gold_2000', name: '富可敌国', icon: '💰', desc: '拥有 2000 金币', type: 'gold', target: 2000, rewards: { exp: 400 } },
+    quest_10: { id: 'quest_10', name: '任务达人', icon: '📜', desc: '完成 10 个任务（含重复）', type: 'quests', target: 10, rewards: { gold: 200, exp: 200 } },
+    quest_30: { id: 'quest_30', name: '冒险传奇', icon: '👑', desc: '完成 30 个任务（含重复）', type: 'quests', target: 30, rewards: { gold: 500, exp: 500 } }
 };
 
 class AchievementSystem {
@@ -42,6 +67,8 @@ class AchievementSystem {
             battles: 0,                   // 完成战斗场次
             crafted: 0,                   // 制作装备件数
             stardustEarned: 0,            // 累计获得星尘
+            darkEssenceEarned: 0,         // 累计获得黑暗精华
+            questsCompleted: 0,           // 完成任务数（含重复）
             defeatedEnemies: {},          // 击败敌人计数 { enemyId: count }
             stories: {}                   // 完成剧情 { sceneId: true }
         };
@@ -79,7 +106,13 @@ class AchievementSystem {
             case 'enhance': return `最高强化 +${this.maxEnhance()} / +${ach.target}`;
             case 'craft': return `已制作 ${this.stats.crafted} / ${ach.target} 件`;
             case 'stardust': return `累计获得 ${this.stats.stardustEarned} / ${ach.target} 个`;
-            case 'defeat': return `已击败 ${(this.stats.defeatedEnemies[ach.target] || 0)} 次`;
+            case 'dark_essence': return `累计获得 ${this.stats.darkEssenceEarned} / ${ach.target} 个`;
+            case 'quests': return `已完成 ${this.stats.questsCompleted} / ${ach.target} 个任务`;
+            case 'defeat': {
+                const enemyId = ach.enemy || ach.target;
+                const need = ach.count || 1;
+                return `已击败 ${(this.stats.defeatedEnemies[enemyId] || 0)} / ${need}`;
+            }
             case 'item':
             case 'item_rarity':
             case 'story':
@@ -101,11 +134,18 @@ class AchievementSystem {
             case 'item': ok = this.hasItem(ach.target); break;
             case 'item_rarity': ok = this.hasItemOfRarity(ach.target); break;
             case 'battles': ok = this.stats.battles >= ach.target; break;
-            case 'defeat': ok = (this.stats.defeatedEnemies[ach.target] || 0) >= 1; break;
+            case 'defeat': {
+                const enemyId = ach.enemy || ach.target;
+                const need = ach.count || 1;
+                ok = (this.stats.defeatedEnemies[enemyId] || 0) >= need;
+                break;
+            }
             case 'gold': ok = (this.getGoldFn ? this.getGoldFn() : 0) >= ach.target; break;
             case 'enhance': ok = this.maxEnhance() >= ach.target; break;
             case 'craft': ok = this.stats.crafted >= ach.target; break;
             case 'stardust': ok = this.stats.stardustEarned >= ach.target; break;
+            case 'dark_essence': ok = this.stats.darkEssenceEarned >= ach.target; break;
+            case 'quests': ok = this.stats.questsCompleted >= ach.target; break;
         }
         
         if (!ok) return null;
@@ -154,6 +194,18 @@ class AchievementSystem {
     /** 获得星尘（掉落/奖励/拆解等） */
     notifyStardust(amount) {
         this.stats.stardustEarned += amount;
+        return this.checkAll();
+    }
+    
+    /** 获得黑暗精华（掉落/奖励等） */
+    notifyDarkEssence(amount) {
+        this.stats.darkEssenceEarned += amount;
+        return this.checkAll();
+    }
+    
+    /** 完成一个任务（含重复完成） */
+    notifyQuestComplete() {
+        this.stats.questsCompleted++;
         return this.checkAll();
     }
     
@@ -220,6 +272,8 @@ class AchievementSystem {
                 battles: data.stats.battles || 0,
                 crafted: data.stats.crafted || 0,
                 stardustEarned: data.stats.stardustEarned || 0,
+                darkEssenceEarned: data.stats.darkEssenceEarned || 0,
+                questsCompleted: data.stats.questsCompleted || 0,
                 defeatedEnemies: data.stats.defeatedEnemies || {},
                 stories: data.stats.stories || {}
             };

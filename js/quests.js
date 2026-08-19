@@ -357,6 +357,60 @@ const QUESTS = {
         true,
         { type: 'time', value: 24 * 3600 * 1000 },
         { min: 1, max: 2 }
+    ),
+    
+    // ==================== 高等级扩展任务 ====================
+    // 主线任务（对应新章节剧情，奖励与剧情错开为材料/药剂）
+    slay_yeti: new Quest(
+        'slay_yeti',
+        '冰冻之心',
+        '击败雪人，取回它的冰冻之心。',
+        QUEST_TYPES.KILL,
+        { targetId: 'yeti', targetCount: 1, minLevel: 14 },
+        { exp: 200, gold: 150, items: [{ id: 'elven_tear', count: 3 }] },
+        "雪原长老：击败雪人，取回它的心脏，我们才能举行净化仪式。",
+        "雪原长老：太好了！村庄得救了。",
+        "雪原长老：雪人还在肆虐……"
+    ),
+    
+    purge_forest: new Quest(
+        'purge_forest',
+        '森林净化',
+        '击杀 5 只亡灵法师，净化精灵森林。',
+        QUEST_TYPES.KILL,
+        { targetId: 'necromancer', targetCount: 5, minLevel: 22 },
+        { exp: 300, gold: 250, items: [{ id: 'dragon_scale', count: 2 }] },
+        "精灵女王：去消灭那些亡灵法师，让森林重获生机。",
+        "精灵女王：森林恢复了生机，感谢你。",
+        "精灵女王：黑暗尚未祛除……"
+    ),
+    
+    collect_void_shard: new Quest(
+        'collect_void_shard',
+        '虚空碎片',
+        '收集 3 个虚空碎片，用于封印裂隙。',
+        QUEST_TYPES.COLLECT,
+        { targetId: 'void_shard', targetCount: 3, minLevel: 35 },
+        { exp: 400, gold: 300, items: [{ id: 'magic_potion', count: 3 }] },
+        "先知：收集虚空碎片，这是封印深渊的关键。",
+        "先知：成功了！裂隙正在关闭。",
+        "先知：碎片不够……"
+    ),
+    
+    // 日常任务扩展：收集黑暗精华（完成6场战斗后可再接取）
+    daily_essence: new Quest(
+        'daily_essence',
+        '日常 · 收集黑暗精华',
+        '收集 2 个黑暗精华，供炼金师研究药剂。',
+        QUEST_TYPES.COLLECT,
+        { targetId: 'dark_essence', targetCount: 2 },
+        { exp: 40, gold: 30, items: [{ id: 'greater_health_potion', count: 1 }] },
+        "炼金师：我需要黑暗精华研究药剂，能帮我收集一些吗？",
+        "炼金师：谢谢，有了这些我可以继续研究了。",
+        "炼金师：还缺一些……",
+        true,
+        { type: 'battles', value: 6 },
+        { min: 1, max: 2 }
     )
 };
 

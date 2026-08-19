@@ -1663,38 +1663,7 @@
                 <!-- 场景选择区域 -->
                 <div class="scene-selector" id="sceneSelector">
                     <div class="scene-title">🌍 选择冒险地点</div>
-                    <div class="scene-grid" id="sceneGrid">
-                        <div class="scene-card" onclick="startBattle('goblin')">
-                            <div class="scene-icon">👹</div>
-                            <div class="scene-name">哥布林营地</div>
-                            <div class="scene-desc">Lv.1-5</div>
-                        </div>
-                        <div class="scene-card" onclick="startBattle('skeleton')">
-                            <div class="scene-icon">💀</div>
-                            <div class="scene-name">墓地</div>
-                            <div class="scene-desc">Lv.3-8</div>
-                        </div>
-                        <div class="scene-card" onclick="startBattle('orc')">
-                            <div class="scene-icon">🧌</div>
-                            <div class="scene-name">兽人村落</div>
-                            <div class="scene-desc">Lv.6-12</div>
-                        </div>
-                        <div class="scene-card" onclick="startBattle('dark_knight')">
-                            <div class="scene-icon">🏇</div>
-                            <div class="scene-name">黑暗城堡</div>
-                            <div class="scene-desc">Lv.10-15</div>
-                        </div>
-                        <div class="scene-card" onclick="startBattle('dragon')">
-                            <div class="scene-icon">🐉</div>
-                            <div class="scene-name">龙之巢穴</div>
-                            <div class="scene-desc">Lv.15-20</div>
-                        </div>
-                        <div class="scene-card" onclick="startBattle('demon')">
-                            <div class="scene-icon">👿</div>
-                            <div class="scene-name">恶魔领域</div>
-                            <div class="scene-desc">Lv.20+</div>
-                        </div>
-                    </div>
+                    <div class="scene-grid" id="sceneGrid"></div>
                 </div>
                 
                 <!-- 战斗区域 -->
@@ -1884,7 +1853,7 @@
         function initUI() {
             updatePlayerUI();
             updateInventoryUI();
-            updateSceneUI();
+            buildSceneGrid();
             updateQuestUI();
             updateEquipmentUI();
             updateCraftUI();
@@ -2694,27 +2663,38 @@
             }, 3000);
         }
         
-        // 更新场景UI
-        function updateSceneUI() {
-            // 可以根据玩家等级解锁不同的场景
-            const player = game.getPlayer();
-            const sceneCards = document.querySelectorAll('.scene-card');
+        // 动态生成场景卡片（新增敌人自动出现在场景选择中）
+        function buildSceneGrid() {
+            const grid = document.getElementById('sceneGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
             
-            sceneCards.forEach(card => {
-                const enemyId = card.getAttribute('onclick').match(/startBattle\('([^']+)'\)/)?.[1];
-                if (enemyId) {
-                    const enemy = window.RPG.ENEMIES[enemyId];
-                    if (enemy) {
-                        // 根据敌人基础等级显示场景难度
-                        const levelRange = card.querySelector('.scene-desc');
-                        if (levelRange) {
-                            const minLevel = Math.max(1, enemy.baseLevel - 2);
-                            const maxLevel = enemy.baseLevel + 3;
-                            levelRange.textContent = `Lv.${minLevel}-${maxLevel}`;
-                        }
-                    }
-                }
-            });
+            const enemies = window.RPG.ENEMIES;
+            for (const [id, enemy] of Object.entries(enemies)) {
+                const card = document.createElement('div');
+                card.className = 'scene-card';
+                card.onclick = () => startBattle(id);
+                
+                const minLevel = Math.max(1, enemy.baseLevel - 2);
+                const maxLevel = enemy.baseLevel + 3;
+                
+                const icon = document.createElement('div');
+                icon.className = 'scene-icon';
+                icon.textContent = enemy.icon;
+                
+                const name = document.createElement('div');
+                name.className = 'scene-name';
+                name.textContent = enemy.name;
+                
+                const desc = document.createElement('div');
+                desc.className = 'scene-desc';
+                desc.textContent = `Lv.${minLevel}-${maxLevel}`;
+                
+                card.appendChild(icon);
+                card.appendChild(name);
+                card.appendChild(desc);
+                grid.appendChild(card);
+            }
         }
         
         // ==================== 任务系统 UI ====================

@@ -56,6 +56,10 @@ class Player {
         
         this.onLevelUp = null; // 升级回调（由 GameState 注入）
         
+        // 战斗临时增益（防御姿态/圣光术等，仅在战斗内有效，不持久化）
+        this.defenseBuff = 0;
+        this.defenseBuffTurns = 0;
+        
         this.calculateStats();
     }
     
@@ -173,9 +177,30 @@ class Player {
     }
     
     takeDamage(amount) {
-        const actualDamage = Math.max(1, amount - this.stats.defense);
+        const actualDamage = Math.max(1, amount - this.getEffectiveDefense());
         this.health = Math.max(0, this.health - actualDamage);
         return actualDamage;
+    }
+    
+    /** 有效防御（基础防御 + 战斗防御增益） */
+    getEffectiveDefense() {
+        return this.stats.defense + (this.defenseBuff || 0);
+    }
+    
+    /** 施加防御增益（取较大值，回合数取较大值） */
+    applyDefenseBuff(value, turns) {
+        this.defenseBuff = Math.max(this.defenseBuff || 0, value);
+        this.defenseBuffTurns = Math.max(this.defenseBuffTurns || 0, turns);
+    }
+    
+    /** 回合推进：防御增益倒计时 */
+    tickBuffs() {
+        if (this.defenseBuffTurns > 0) {
+            this.defenseBuffTurns--;
+            if (this.defenseBuffTurns === 0) {
+                this.defenseBuff = 0;
+            }
+        }
     }
     
     isAlive() {
@@ -336,7 +361,31 @@ const ITEMS = {
     dark_essence: new Item('dark_essence', '黑暗精华', ITEM_TYPES.MATERIAL, '⚫', '黑暗力量的结晶', ITEM_RARITIES.EPIC, {}, 1, 99),
     
     // 任务物品
-    ancient_map: new Item('ancient_map', '古代地图', ITEM_TYPES.QUEST, '🗺️', '指向神器的古代地图', ITEM_RARITIES.LEGENDARY, {}, 1, 1)
+    ancient_map: new Item('ancient_map', '古代地图', ITEM_TYPES.QUEST, '🗺️', '指向神器的古代地图', ITEM_RARITIES.LEGENDARY, {}, 1, 1),
+    
+    // ==================== 高等级扩展装备与材料 ====================
+    // 武器
+    frost_sword: new Item('frost_sword', '冰霜之剑', ITEM_TYPES.WEAPON, '❄️', '蕴含寒冰之力的长剑', ITEM_RARITIES.RARE, {}, 30, 1, { attack: 15, magicAttack: 5 }, { attack: 2, magicAttack: 1 }),
+    flame_staff: new Item('flame_staff', '火焰法杖', ITEM_TYPES.WEAPON, '🔥', '燃烧着烈焰的法杖', ITEM_RARITIES.EPIC, {}, 45, 1, { attack: 5, magicAttack: 20 }, { attack: 1, magicAttack: 3 }),
+    void_hammer: new Item('void_hammer', '虚空之锤', ITEM_TYPES.WEAPON, '🔨', '能撕裂空间的传说之锤', ITEM_RARITIES.LEGENDARY, {}, 80, 1, { attack: 35, critRate: 10, critDamage: 20 }, { attack: 4, critRate: 1, critDamage: 2 }),
+    elven_bow: new Item('elven_bow', '精灵长弓', ITEM_TYPES.WEAPON, '🏹', '精灵族传承的神弓', ITEM_RARITIES.RARE, {}, 25, 1, { attack: 18, hitRate: 10 }, { attack: 3, hitRate: 1 }),
+    
+    // 防具
+    chain_mail: new Item('chain_mail', '锁子甲', ITEM_TYPES.ARMOR, '🛡️', '轻便坚固的锁甲', ITEM_RARITIES.UNCOMMON, {}, 8, 1, { defense: 8, maxHealth: 15 }, { defense: 2, maxHealth: 3 }),
+    plate_armor: new Item('plate_armor', '板甲', ITEM_TYPES.ARMOR, '🛡️', '厚重的全身板甲', ITEM_RARITIES.RARE, {}, 20, 1, { defense: 15, maxHealth: 30 }, { defense: 3, maxHealth: 5 }),
+    dragon_scale_armor: new Item('dragon_scale_armor', '龙鳞甲', ITEM_TYPES.ARMOR, '🛡️', '用龙鳞编织的传说之甲', ITEM_RARITIES.LEGENDARY, {}, 60, 1, { defense: 25, maxHealth: 50, dodgeRate: 5 }, { defense: 4, maxHealth: 8, dodgeRate: 1 }),
+    
+    // 饰品
+    defense_ring: new Item('defense_ring', '防御戒指', ITEM_TYPES.ACCESSORY, '💍', '提升防御的戒指', ITEM_RARITIES.RARE, {}, 15, 1, { defense: 8, maxHealth: 10 }, { defense: 2, maxHealth: 2 }),
+    power_amulet: new Item('power_amulet', '力量护符', ITEM_TYPES.ACCESSORY, '🔮', '大幅提升攻击力', ITEM_RARITIES.EPIC, {}, 30, 1, { attack: 10, critRate: 5 }, { attack: 2, critRate: 1 }),
+    
+    // 消耗品
+    magic_potion: new Item('magic_potion', '魔法药水', ITEM_TYPES.CONSUMABLE, '🧪', '回复大量生命值（80点）', ITEM_RARITIES.RARE, { heal: true }, 80, 99),
+    
+    // 材料
+    dragon_scale: new Item('dragon_scale', '龙鳞', ITEM_TYPES.MATERIAL, '🐉', '巨龙身上的坚硬鳞片', ITEM_RARITIES.EPIC, {}, 5, 99),
+    elven_tear: new Item('elven_tear', '精灵之泪', ITEM_TYPES.MATERIAL, '💧', '蕴含纯净魔力', ITEM_RARITIES.RARE, {}, 3, 99),
+    void_shard: new Item('void_shard', '虚空碎片', ITEM_TYPES.MATERIAL, '🌀', '来自深渊的碎片', ITEM_RARITIES.LEGENDARY, {}, 10, 99)
 };
 
 // ==================== 制作配方（星尘为核心材料） ====================
@@ -345,7 +394,14 @@ const RECIPES = {
     leather_armor: { id: 'leather_armor', name: '皮甲', icon: '👕', description: '轻便的皮甲（防御+5，生命+10）', resultItemId: 'leather_armor', materials: { stardust: 2 }, goldCost: 20 },
     luck_amulet: { id: 'luck_amulet', name: '幸运护符', icon: '🍀', description: '提升暴击与闪避的护符', resultItemId: 'luck_amulet', materials: { stardust: 3 }, goldCost: 25 },
     magic_staff: { id: 'magic_staff', name: '魔法法杖', icon: '🪄', description: '散发魔法能量的法杖', resultItemId: 'magic_staff', materials: { stardust: 5, dark_essence: 1 }, goldCost: 80 },
-    dragon_slayer: { id: 'dragon_slayer', name: '屠龙圣剑', icon: '⚔️', description: '传说中斩杀恶龙的神圣之剑', resultItemId: 'dragon_slayer', materials: { stardust: 10, dark_essence: 5 }, goldCost: 300 }
+    dragon_slayer: { id: 'dragon_slayer', name: '屠龙圣剑', icon: '⚔️', description: '传说中斩杀恶龙的神圣之剑', resultItemId: 'dragon_slayer', materials: { stardust: 10, dark_essence: 5 }, goldCost: 300 },
+    
+    // ==================== 高等级扩展配方 ====================
+    chain_mail: { id: 'chain_mail', name: '锁子甲', icon: '🛡️', description: '轻便坚固的锁甲（防御+8，生命+15）', resultItemId: 'chain_mail', materials: { stardust: 4 }, goldCost: 40 },
+    frost_sword: { id: 'frost_sword', name: '冰霜之剑', icon: '❄️', description: '蕴含寒冰之力的长剑（攻击+15，魔攻+5）', resultItemId: 'frost_sword', materials: { stardust: 5, elven_tear: 2 }, goldCost: 50 },
+    defense_ring: { id: 'defense_ring', name: '防御戒指', icon: '💍', description: '提升防御的戒指（防御+8，生命+10）', resultItemId: 'defense_ring', materials: { stardust: 3, elven_tear: 1 }, goldCost: 45 },
+    flame_staff: { id: 'flame_staff', name: '火焰法杖', icon: '🔥', description: '燃烧着烈焰的法杖（攻击+5，魔攻+20）', resultItemId: 'flame_staff', materials: { stardust: 8, dark_essence: 2 }, goldCost: 80 },
+    plate_armor: { id: 'plate_armor', name: '板甲', icon: '🛡️', description: '厚重的全身板甲（防御+15，生命+30）', resultItemId: 'plate_armor', materials: { stardust: 6, dragon_scale: 1 }, goldCost: 100 }
 };
 
 // ==================== 物品栏系统 ====================
@@ -553,7 +609,21 @@ const ENEMIES = {
     dragon: new Enemy('dragon', '幼年龙', '🐉', 120, 25, 15, 100, 50, '强大的飞行生物', ITEM_RARITIES.EPIC, 16,
         [{ id: 'dark_essence', chance: 0.6 }, { id: 'magic_staff', chance: 0.3 }]),
     demon: new Enemy('demon', '恶魔', '👿', 150, 30, 20, 150, 100, '黑暗力量的化身', ITEM_RARITIES.LEGENDARY, 22,
-        [{ id: 'dark_essence', chance: 0.8 }, { id: 'dragon_slayer', chance: 0.1 }, { id: 'ancient_map', chance: 0.15 }])
+        [{ id: 'dark_essence', chance: 0.8 }, { id: 'dragon_slayer', chance: 0.1 }, { id: 'ancient_map', chance: 0.15 }]),
+    
+    // ==================== 高等级扩展敌人 ====================
+    yeti: new Enemy('yeti', '雪人', '❄️', 70, 18, 8, 50, 25, '冰封北境的巨型雪怪', ITEM_RARITIES.UNCOMMON, 14,
+        [{ id: 'frost_sword', chance: 0.1 }, { id: 'stardust', chance: 0.3 }]),
+    troll: new Enemy('troll', '巨魔', '🧟', 90, 22, 12, 60, 30, '皮糙肉厚的巨魔', ITEM_RARITIES.RARE, 18,
+        [{ id: 'chain_mail', chance: 0.15 }, { id: 'stardust', chance: 0.4 }]),
+    necromancer: new Enemy('necromancer', '亡灵法师', '🧙', 60, 20, 5, 70, 35, '操控亡灵的邪恶法师', ITEM_RARITIES.RARE, 22,
+        [{ id: 'dark_essence', chance: 0.5 }, { id: 'magic_staff', chance: 0.15 }]),
+    shadow_assassin: new Enemy('shadow_assassin', '暗影刺客', '🗡️', 50, 28, 6, 80, 40, '从暗影中突袭的刺客', ITEM_RARITIES.EPIC, 26,
+        [{ id: 'elven_tear', chance: 0.2 }, { id: 'power_amulet', chance: 0.1 }]),
+    dragon_lord: new Enemy('dragon_lord', '龙裔', '🐉', 150, 32, 20, 120, 60, '拥有巨龙血脉的战士', ITEM_RARITIES.EPIC, 30,
+        [{ id: 'dragon_scale', chance: 0.6 }, { id: 'dragon_slayer', chance: 0.05 }]),
+    dark_god: new Enemy('dark_god', '暗黑神', '🌑', 200, 40, 25, 200, 100, '深渊之主，终极Boss', ITEM_RARITIES.LEGENDARY, 40,
+        [{ id: 'void_shard', chance: 0.8 }, { id: 'void_hammer', chance: 0.08 }])
 };
 
 // ==================== 战斗系统 ====================
@@ -579,6 +649,28 @@ const SKILLS = {
         id: 'combo', name: '连击', icon: '🗡️', unlockLevel: 5, cooldown: 3,
         type: 'combo', multiplier: 0.6, hits: 2,
         description: '快速连击 2 次，每次造成 60% 攻击伤害'
+    },
+    
+    // ==================== 高等级扩展技能 ====================
+    defense_stance: {
+        id: 'defense_stance', name: '防御姿态', icon: '🛡️', unlockLevel: 6, cooldown: 5,
+        type: 'buff', defenseBoost: 10, duration: 2,
+        description: '提升防御力 10 点，持续 2 回合'
+    },
+    heavy_blow: {
+        id: 'heavy_blow', name: '猛击', icon: '💥', unlockLevel: 8, cooldown: 4,
+        type: 'attack', multiplier: 2.5,
+        description: '致命一击，造成 250% 攻击伤害'
+    },
+    holy_light: {
+        id: 'holy_light', name: '圣光术', icon: '✨', unlockLevel: 10, cooldown: 4,
+        type: 'heal', baseHeal: 50, intelligenceFactor: 5, defenseBoost: 5, duration: 2,
+        description: '回复大量生命值，并提升防御 5 点持续 2 回合'
+    },
+    flame_storm: {
+        id: 'flame_storm', name: '火焰风暴', icon: '🔥', unlockLevel: 12, cooldown: 6,
+        type: 'magic', multiplier: 0.8,
+        description: '召唤火焰风暴，造成 80% 魔法攻击伤害'
     }
 };
 
@@ -716,6 +808,17 @@ class BattleSystem {
             const healAmount = skill.baseHeal + Math.floor(this.player.attributes.intelligence * (skill.intelligenceFactor || 3));
             this.player.heal(healAmount);
             this.addLog(`💚 ${skill.name}！回复${healAmount}点生命值`);
+            // 附带防御增益（如圣光术）
+            if (skill.defenseBoost) {
+                this.player.applyDefenseBuff(skill.defenseBoost, skill.duration || 2);
+                this.addLog(`🛡️ 防御提升 ${skill.defenseBoost} 点，持续 ${skill.duration || 2} 回合`);
+            }
+        } else if (skill.type === 'buff') {
+            // 防御增益类技能（如防御姿态）
+            const boost = skill.defenseBoost || 0;
+            const duration = skill.duration || 2;
+            this.player.applyDefenseBuff(boost, duration);
+            this.addLog(`🛡️ ${skill.name}！防御提升 ${boost} 点，持续 ${duration} 回合`);
         }
         
         this.tickCooldowns();
@@ -740,12 +843,15 @@ class BattleSystem {
         return this.skillCooldowns[skillId] || 0;
     }
     
-    /** 回合结束，所有技能冷却-1 */
+    /** 回合结束，所有技能冷却-1，战斗增益倒计时 */
     tickCooldowns() {
         for (const id of Object.keys(this.skillCooldowns)) {
             if (this.skillCooldowns[id] > 0) {
                 this.skillCooldowns[id]--;
             }
+        }
+        if (this.player && typeof this.player.tickBuffs === 'function') {
+            this.player.tickBuffs();
         }
     }
     
@@ -1144,13 +1250,23 @@ class GameState {
             results.push(...this.ensureQuestSystem().updateQuestProgress({ itemId }));
         }
         
-        // 成就检查：战斗场次/击败敌人/掉落物品/掉落星尘
+        // 成就检查：战斗场次/击败敌人/掉落物品/掉落星尘/掉落黑暗精华/完成任务
         this._queueAchievementResults(this.ensureAchievementSystem().notifyBattle(enemyId));
         const stardustDropped = drops.filter(id => id === 'stardust').length;
         if (stardustDropped > 0) {
             this._queueAchievementResults(this.ensureAchievementSystem().notifyStardust(stardustDropped));
         }
+        const darkEssenceDropped = drops.filter(id => id === 'dark_essence').length;
+        if (darkEssenceDropped > 0) {
+            this._queueAchievementResults(this.ensureAchievementSystem().notifyDarkEssence(darkEssenceDropped));
+        }
         this._queueAchievementResults(this.ensureAchievementSystem().notifyItem());
+        // 本次完成的任务计入任务成就
+        for (const r of results) {
+            if (r && r.quest) {
+                this._queueAchievementResults(this.ensureAchievementSystem().notifyQuestComplete());
+            }
+        }
         
         return results.filter(Boolean);
     }
@@ -1237,7 +1353,10 @@ class GameState {
         
         if (reason === 'level') {
             if (data.level >= 10) tryTrigger('journey');
+            if (data.level >= 15) tryTrigger('frost');
             if (data.level >= 20) tryTrigger('awakening');
+            if (data.level >= 25) tryTrigger('forest');
+            if (data.level >= 35) tryTrigger('abyss');
         } else if (reason === 'enemy' && data.enemyId === 'demon') {
             tryTrigger('epilogue');
         }

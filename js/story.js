@@ -69,6 +69,56 @@ const STORY_SCENES = {
             { speaker: '旁白', icon: '📖', text: '大陆重获光明，人们为英雄欢呼。你站在山巅，望着这片被你拯救的土地，微笑着接受了新的冒险。' },
             { speaker: '你', icon: '🧑', text: '……不过，也许还有更多的冒险在等着我。' }
         ]
+    },
+
+    // ==================== 扩展章节 ====================
+
+    // 第三章：冰封北境（等级达到15级触发）
+    frost: {
+        id: 'frost',
+        title: '第三章 · 冰封北境',
+        description: '等级达到15级，北方雪原传来异动。',
+        icon: '❄️',
+        rewards: { gold: 250, exp: 300, items: [{ id: 'frost_sword', count: 1 }] },
+        lines: [
+            { speaker: '旁白', icon: '📖', text: '你踏入了北方雪原，刺骨的寒风无法阻挡你的脚步。' },
+            { speaker: '雪原长老', icon: '👴', text: '英雄，你终于来了！冰霜巨兽从冰川深处苏醒，正在摧毁我们的村庄。' },
+            { speaker: '你', icon: '🧑', text: '冰霜巨兽？我会阻止它！' },
+            { speaker: '雪原长老', icon: '👴', text: '带上这把冰霜之剑，它能克制寒冰之力。愿你的剑锋如冰刃般锋利。' },
+            { speaker: '旁白', icon: '📖', text: '你握紧冰霜之剑，朝着冰川深处进发。' }
+        ]
+    },
+
+    // 第四章：精灵森林（等级达到25级触发）
+    forest: {
+        id: 'forest',
+        title: '第四章 · 精灵森林',
+        description: '等级达到25级，精灵一族请求你的援助。',
+        icon: '🌿',
+        rewards: { gold: 400, exp: 500, items: [{ id: 'elven_bow', count: 1 }, { id: 'elven_tear', count: 5 }] },
+        lines: [
+            { speaker: '旁白', icon: '📖', text: '你穿过密林，来到精灵族的神圣领地。' },
+            { speaker: '精灵女王', icon: '🧝', text: '勇敢的冒险者，黑暗腐化了我们的森林，亡灵大军正在蔓延。请帮助我们净化这片土地。' },
+            { speaker: '你', icon: '🧑', text: '我愿为精灵族而战。' },
+            { speaker: '精灵女王', icon: '🧝', text: '这是精灵之泪，拥有治愈与净化之力。带着它，前往森林深处。' },
+            { speaker: '旁白', icon: '📖', text: '你接过晶莹的精灵之泪，踏入了被黑暗笼罩的森林。' }
+        ]
+    },
+
+    // 第五章：深渊裂隙（等级达到35级触发）
+    abyss: {
+        id: 'abyss',
+        title: '第五章 · 深渊裂隙',
+        description: '等级达到35级，世界之核面临崩溃。',
+        icon: '🌀',
+        rewards: { gold: 600, exp: 700, items: [{ id: 'void_hammer', count: 1 }, { id: 'dragon_scale', count: 3 }] },
+        lines: [
+            { speaker: '旁白', icon: '📖', text: '大地震颤，深渊裂隙中涌出无尽的黑暗。' },
+            { speaker: '先知', icon: '🧙', text: '你终于来了，被选中之人。深渊之主正在撕裂世界的根基。' },
+            { speaker: '你', icon: '🧑', text: '我该如何阻止它？' },
+            { speaker: '先知', icon: '🧙', text: '你需要虚空之锤，那是唯一能封印裂隙的神器。快，时间不多了！' },
+            { speaker: '旁白', icon: '📖', text: '你紧握虚空之锤，跃入深渊裂隙，迎战未知的黑暗。' }
+        ]
     }
 };
 

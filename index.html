@@ -2740,7 +2740,7 @@
             
             // 可接取任务（含冷却中的日常任务）
             if (available.length || coolingDown.length) {
-                container.appendChild(buildQuestSectionTitle(`📌 可接取 (${available.length}/${limit})`));
+                container.appendChild(buildQuestSectionTitle(`📌 可接取 (${available.length})`));
                 available.forEach(quest => {
                     container.appendChild(buildQuestCard(quest, 'available'));
                 });
@@ -2749,9 +2749,9 @@
                 });
             }
             
-            // 进行中任务
+            // 进行中任务（x/上限：同时进行的任务数/可同时接取上限）
             if (active.length) {
-                container.appendChild(buildQuestSectionTitle(`⏳ 进行中 (${active.length})`));
+                container.appendChild(buildQuestSectionTitle(`⏳ 进行中 (${active.length}/${limit})`));
                 active.forEach(quest => {
                     container.appendChild(buildQuestCard(quest, 'active'));
                 });

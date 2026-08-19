@@ -1300,6 +1300,60 @@
             background: rgba(0, 0, 0, 0.25);
         }
         
+        /* 操作说明 */
+        .help-content {
+            margin-bottom: 16px;
+            font-size: 14px;
+            line-height: 2.2;
+            color: #e8ecf8;
+        }
+        
+        .help-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .help-row .key {
+            display: inline-block;
+            min-width: 110px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 6px;
+            padding: 2px 10px;
+            font-weight: bold;
+            color: #f1c40f;
+            text-align: center;
+            font-family: Consolas, 'Courier New', monospace;
+            font-size: 13px;
+        }
+        
+        .help-row .help-desc {
+            color: #b0b7d0;
+        }
+        
+        /* 消息区收起/展开 */
+        .message-log-tools {
+            display: flex;
+            gap: 6px;
+        }
+        
+        .message-log.collapsed .message-log-body {
+            display: none;
+        }
+        
+        /* 重置按钮（危险操作） */
+        .top-action-btn.danger {
+            border-color: rgba(231, 76, 60, 0.5);
+            color: #e74c3c;
+        }
+        
+        .top-action-btn.danger:hover {
+            border-color: #e74c3c;
+            color: #fff;
+            background: rgba(231, 76, 60, 0.25);
+        }
+        
         @media (max-width: 600px) {
             .message-log {
                 width: 260px;
@@ -1397,10 +1451,12 @@
             </div>
             <div class="top-actions">
                 <button class="top-action-btn" onclick="openStoryMenu()" title="回顾已解锁的剧情">📖 剧情</button>
+                <button class="top-action-btn" onclick="openHelp()" title="查看键盘操作说明">⌨️ 操作</button>
                 <button class="top-action-btn" onclick="saveGame()" title="保存到浏览器本地存储">💾 保存</button>
                 <button class="top-action-btn" onclick="loadGame()" title="从浏览器本地存储读取">📂 读取</button>
                 <button class="top-action-btn" onclick="exportSaveFile()" title="导出存档到本地 JSON 文件">⬇️ 导出文件</button>
                 <button class="top-action-btn" onclick="importSaveFile()" title="从本地 JSON 文件导入存档">⬆️ 导入文件</button>
+                <button class="top-action-btn danger" onclick="resetGame()" title="删除本地存档并重新开始">🗑️ 重置</button>
             </div>
         </div>
         <!-- 本地存档文件选择器（隐藏） -->
@@ -1620,7 +1676,10 @@
     <div class="message-log" id="messageLog">
         <div class="message-log-header">
             <span>📜 消息记录</span>
-            <button class="msg-clear-btn" onclick="clearMessageLog()">清空</button>
+            <div class="message-log-tools">
+                <button class="msg-clear-btn" onclick="toggleMessageLog()" id="msgToggleBtn">收起 ▾</button>
+                <button class="msg-clear-btn" onclick="clearMessageLog()">清空</button>
+            </div>
         </div>
         <div class="message-log-body" id="messageLogBody"></div>
     </div>
@@ -1648,6 +1707,21 @@
         <div class="story-menu-title">📖 剧情回顾</div>
         <div class="story-menu-list" id="storyMenuList"></div>
         <button class="detail-button" onclick="closeStoryMenu()">关闭</button>
+    </div>
+    
+    <!-- 键盘操作说明 -->
+    <div class="overlay" id="helpOverlay" onclick="closeHelp()"></div>
+    <div class="story-menu" id="helpPanel">
+        <div class="story-menu-title">⌨️ 键盘操作说明</div>
+        <div class="help-content">
+            <div class="help-row"><span class="key">A</span><span class="help-desc">战斗中攻击</span></div>
+            <div class="help-row"><span class="key">F</span><span class="help-desc">战斗中逃跑</span></div>
+            <div class="help-row"><span class="key">1-6</span><span class="help-desc">战斗中快速使用背包前 6 格物品（如药水）</span></div>
+            <div class="help-row"><span class="key">Enter / 空格</span><span class="help-desc">剧情对话继续</span></div>
+            <div class="help-row"><span class="key">Esc</span><span class="help-desc">跳过剧情</span></div>
+            <div class="help-row"><span class="key">🖱️ 鼠标</span><span class="help-desc">其余操作：选择场景、释放技能、背包/制作/任务、存档等</span></div>
+        </div>
+        <button class="detail-button" onclick="closeHelp()">我知道了</button>
     </div>
     
     <!-- 游戏脚本 -->
@@ -2653,6 +2727,11 @@
                 if (result.levelUp) {
                     setTimeout(() => showLevelUpNotification(), 600);
                 }
+                
+                // 序章首次完成：自动展示键盘操作说明
+                if (scene.id === 'prologue') {
+                    setTimeout(() => openHelp(), 700);
+                }
             }
             
             refreshAllUI();
@@ -2703,42 +2782,32 @@
         
         // 页面加载完成后初始化
         window.onload = function() {
-            initUI();
-            
             // 剧情触发回调（升级/击败恶魔时由游戏逻辑调用）
             game.onStoryTrigger = (sceneId) => playStory(sceneId, 400);
             
             // 欢迎消息（写入消息区）
             addMessage('欢迎来到幻想世界！击败敌人、完成任务，踏上寻找神器的旅途吧！', 'info');
             
-            // 未观看序章则自动播放
+            // 恢复消息区收起状态
+            try {
+                if (localStorage.getItem('rpgMsgCollapsed') === '1') {
+                    document.getElementById('messageLog').classList.add('collapsed');
+                    document.getElementById('msgToggleBtn').textContent = '展开 ▸';
+                }
+            } catch (e) { /* 忽略存储异常 */ }
+            
+            // 自动读取本地存档（已有进度时不触发序章）
+            if (loadGame(true)) {
+                addMessage('已自动读取本地存档，继续你的冒险！', 'info');
+                return;
+            }
+            
+            // 无存档：初始化并播放序章
+            initUI();
             if (!game.hasPlayedStory('prologue')) {
                 playStory('prologue', 600);
             }
         };
-        
-        // 点击页面回复生命值（保留原功能）
-        document.addEventListener('click', function(e) {
-            // 如果点击的是物品槽位，不触发回复
-            if (e.target.closest('.inventory-slot') || 
-                e.target.closest('.scene-card') ||
-                e.target.closest('.action-button') ||
-                e.target.closest('.item-detail-panel') ||
-                e.target.closest('.equip-row') ||
-                e.target.closest('.craft-btn') ||
-                e.target.closest('.story-overlay') ||
-                e.target.closest('.story-menu') ||
-                e.target.closest('.overlay')) {
-                return;
-            }
-            
-            const player = game.getPlayer();
-            if (player.health < player.maxHealth) {
-                player.heal(5);
-                updatePlayerUI();
-                showNotification('回复5点生命值', 'heal');
-            }
-        });
         
         // 监听键盘事件
         document.addEventListener('keydown', function(e) {
@@ -2791,22 +2860,56 @@
             showNotification('游戏已保存', 'info');
         }
         
-        // 读取游戏
-        function loadGame() {
+        // 读取游戏（silent=true 时静默，用于启动时自动读取）
+        function loadGame(silent = false) {
             const saveData = localStorage.getItem('rpgGameSave');
             if (saveData) {
                 try {
                     const parsedData = JSON.parse(saveData);
                     if (game.loadGame(parsedData)) {
                         initUI();
-                        showNotification('游戏已读取', 'info');
+                        if (!silent) showNotification('游戏已读取', 'info');
+                        return true;
                     }
                 } catch (e) {
-                    showNotification('读取失败', 'lose');
+                    if (!silent) showNotification('读取失败', 'lose');
                 }
             } else {
-                showNotification('没有保存的游戏', 'info');
+                if (!silent) showNotification('没有保存的游戏', 'info');
             }
+            return false;
+        }
+        
+        // 重置游戏：删除本地存档并重新开始
+        function resetGame() {
+            if (confirm('确定要重置游戏吗？当前存档将被删除，无法恢复！')) {
+                try {
+                    localStorage.removeItem('rpgGameSave');
+                } catch (e) { /* 忽略存储异常 */ }
+                location.reload();
+            }
+        }
+        
+        // 消息区收起/展开（展开时随内容自适应高度，限制最大高度）
+        function toggleMessageLog() {
+            const log = document.getElementById('messageLog');
+            const btn = document.getElementById('msgToggleBtn');
+            const collapsed = log.classList.toggle('collapsed');
+            btn.textContent = collapsed ? '展开 ▸' : '收起 ▾';
+            try {
+                localStorage.setItem('rpgMsgCollapsed', collapsed ? '1' : '0');
+            } catch (e) { /* 忽略存储异常 */ }
+        }
+        
+        // 打开/关闭键盘操作说明
+        function openHelp() {
+            document.getElementById('helpOverlay').classList.add('active');
+            document.getElementById('helpPanel').classList.add('active');
+        }
+        
+        function closeHelp() {
+            document.getElementById('helpOverlay').classList.remove('active');
+            document.getElementById('helpPanel').classList.remove('active');
         }
         
         // 自动保存（每30秒）
